@@ -1,0 +1,281 @@
+require "./spec_helper"
+
+private def run_ts(code : String, filename = "inline.ts")
+  with_context { |ctx| ctx.eval(TSJS.transform(code, filename), filename) }
+end
+
+describe "TSJS.transform" do
+  it "removes types" do
+    TSJS.transform("const x: number = 1;\nexport default x as number;\n", "a.ts")
+      .should eq("const x = 1;\nexport default x ;\n")
+  end
+
+  describe "supported syntax" do
+    it "supports enums" do
+      run_ts("enum Color { Red = 41, Green }\nconst enum Flag { A = 1 }\n[Color.Red + 1, Color[42], Flag.A];")
+        .should eq(JSON.parse(%([42, "Green", 1])))
+    end
+
+    it "supports type-only and ambient namespaces" do
+      run_ts(<<-TS).should eq(3)
+        namespace Shapes { export type Size = number; export interface Box { size: Size } }
+        declare namespace Env { export const debug: boolean; namespace Inner { export const x: number } }
+        declare module "virtual" { export const y: number }
+        const box: Shapes.Box = { size: 3 };
+        box.size;
+        TS
+    end
+
+    # Sucrase removes every namespace block; one with values would vanish
+    # silently and fail at runtime, so tsjs rejects it.
+    it "rejects namespaces with values" do
+      error = expect_raises(TSJS::SyntaxError, /namespaces with values aren't supported/) do
+        TSJS.transform("const a = 1;\nexport namespace Geo { export const pi = 3 }\n", "geo.ts")
+      end
+      error.line.should eq(2)
+      error.column.should eq(8)
+      expect_raises(TSJS::SyntaxError, /namespaces with values/) do
+        TSJS.transform("namespace A { export namespace B { export function f() {} } }", "nested.ts")
+      end
+      expect_raises(TSJS::SyntaxError, /namespaces with values/) do
+        TSJS.transform("module M { export enum E { A } }", "module.ts")
+      end
+    end
+
+    it "supports parameter properties" do
+      run_ts("class P { constructor(private readonly x: number, public y = 2) {} sum() { return this.x + this.y } }\nnew P(40).sum();")
+        .should eq(42)
+    end
+
+    it "supports satisfies, as, non-null and generics" do
+      run_ts(<<-TS).should eq(JSON.parse(%({"a": 1, "b": [2]})))
+        type Shape = { a: number; b: number[] };
+        function id<T extends object>(v: T): T { return v; }
+        const s = { a: 1, b: [2] } satisfies Shape;
+        const t = id<Shape>(s as Shape)!;
+        t;
+        TS
+    end
+
+    it "supports interfaces, declare, abstract classes and overloads" do
+      run_ts(<<-TS).should eq("circle:3")
+        interface Named { name: string }
+        declare const ambient: number;
+        abstract class Base implements Named { abstract name: string; describe(): string { return this.name } }
+        function area(r: number): number;
+        function area(r: string): number;
+        function area(r: any): number { return Number(r) }
+        class Circle extends Base { name = "circle"; }
+        `${new Circle().describe()}:${area("3")}`;
+        TS
+    end
+
+    it "supports class fields, private names and accessors without lowering" do
+      run_ts("class C { #secret = 41; static count = 0; get v(): number { return this.#secret + 1 } }\nnew C().v;").should eq(42)
+    end
+
+    it "supports type-only imports and exports" do
+      with_context do |ctx|
+        serve(ctx, {
+          "main.ts"  => %(import type { Value } from "./types";\nimport { type Other, real } from "./types";\nexport type { Value };\nconst v: Value = real;\nexport default (): Other => v;),
+          "types.ts" => %(export type Value = number;\nexport type Other = Value;\nexport const real = 7;),
+        })
+        ctx.call(ctx.import("main.ts"), "default").should eq(7)
+      end
+    end
+  end
+
+  it "raises SyntaxError with line and column" do
+    error = expect_raises(TSJS::SyntaxError) { TSJS.transform("const a = 1;\nconst value: = 1;\n", "parse.ts") }
+    error.filename.should eq("parse.ts")
+    error.line.should eq(2)
+    error.column.should eq(14)
+    error.js_message.should eq("Unexpected token")
+    error.message.should eq("parse.ts:2:14: Unexpected token")
+  end
+
+  it "rejects .tsx, .jsx, .cts and .cjs" do
+    %w[a.tsx a.jsx a.cts a.cjs].each do |name|
+      expect_raises(TSJS::UnsupportedError, /unsupported source type/) { TSJS.transform("1", name) }
+    end
+  end
+
+  it "keeps line numbers, so stack traces point at the TypeScript line" do
+    with_context do |ctx|
+      serve(ctx, {"flows/fail.ts" => <<-TS})
+        interface Event {
+          name: string;
+        }
+        type Config = {
+          level: number;
+        };
+        export default async (event: Event, config: Config): Promise<void> => {
+          const message: string = `${event.name}/${config.level}`;
+          throw new Error(message);
+        };
+        TS
+      mod = ctx.import("flows/fail.ts")
+      error = expect_raises(TSJS::ScriptError, "Error: x/1") { ctx.call(mod, "default", [{"name" => "x"}, {"level" => 1}]) }
+      error.stack.not_nil!.should contain("flows/fail.ts:9:")
+    end
+  end
+
+  it "is reentrant from a user script's module loader" do
+    with_context do |ctx|
+      serve(ctx, {"a.ts" => %(import b from "./b.ts"; export default (): number => b + 1;), "b.ts" => "const b: number = 41; export default b;"})
+      ctx.call(ctx.import("a.ts"), "default").should eq(42)
+    end
+  end
+
+  it "caches transforms of module sources" do
+    source = "export default (): string => 'cached #{Random.new.hex(8)}';"
+    before = TSJS.transform_cache.size
+    with_runtime do |runtime|
+      2.times do
+        runtime.with_context do |ctx|
+          serve(ctx, {"m.ts" => source})
+          ctx.call(ctx.import("m.ts"), "default").as_s.should start_with("cached")
+        end
+      end
+    end
+    TSJS.transform_cache.size.should eq(before + 1)
+  end
+
+  it "reports a TypeScript syntax error in an imported module" do
+    with_context do |ctx|
+      serve(ctx, {"main.ts" => %(import "./bad.ts";), "bad.ts" => "const a = 1;\nconst value: = 1;\n"})
+      error = expect_raises(TSJS::SyntaxError) { ctx.import("main.ts") }
+      error.filename.should eq("bad.ts")
+      error.line.should eq(2)
+      error.column.should eq(14)
+    end
+  end
+
+  it "runs transforms from many fibers" do
+    done = Channel(String).new
+    8.times do |i|
+      spawn { done.send(TSJS.transform("const v#{i}: number = #{i};", "f#{i}.ts")) }
+    end
+    results = Array.new(8) { done.receive }
+    results.sort.should eq((0...8).map { |i| "const v#{i} = #{i};" }.sort!)
+  end
+end
+
+describe "TSJS.check" do
+  it "returns the JavaScript" do
+    TSJS.check("export const x: number = 1;", "ok.ts").should eq("export const x = 1;")
+  end
+
+  it "doesn't resolve imports" do
+    TSJS.check(%(import { x } from "radbas";\nimport y from "/abs.json" with { type: "json" };\nexport const z = x + y;), "ok.ts")
+      .should contain(%(from "radbas"))
+  end
+
+  it "reports syntax errors that Sucrase lets through" do
+    error = expect_raises(TSJS::SyntaxError) { TSJS.check("let a = 1;\nlet a = 2;\n", "dup.ts") }
+    error.filename.should eq("dup.ts")
+    error.line.should eq(2)
+  end
+
+  it "reports Sucrase's syntax errors" do
+    expect_raises(TSJS::SyntaxError, "parse.ts:1:14") { TSJS.check("const value: = 1;\n", "parse.ts") }
+  end
+end
+
+# The cases of libtsjs's tests/test_runtime.c, ported.
+describe "libtsjs test_runtime.c" do
+  it "inline_eval" do
+    run_ts("enum Color { Red = 41 }\nColor.Red + 1;\n").should eq(42)
+  end
+
+  it "persistent_set / persistent_get (within one context)" do
+    with_context do |ctx|
+      ctx.eval(TSJS.transform("globalThis.answer = 40 + 2;\n", "persist.ts"))
+      ctx.eval(TSJS.transform("answer;\n", "persist.ts")).should eq(42)
+    end
+  end
+
+  it "js_only_module / js_only_module_state" do
+    with_context do |ctx|
+      serve(ctx, {"plain.mjs" => "globalThis.__plain = 7 * 6;\nexport default __plain;\n"})
+      ctx.import("plain.mjs")
+      ctx.eval("__plain;\n", "plain_check.js").should eq(42)
+    end
+  end
+
+  it "run_file / module_cache" do
+    with_context do |ctx|
+      serve(ctx, {
+        "app.ts" => <<-TS,
+          import mod from './module';
+          import { jsValue } from './other.js';
+          import config from './config.json';
+          globalThis.__count = (globalThis.__count ?? 0) + 1;
+          globalThis.__run_result = mod + jsValue + config.bonus;
+          TS
+        "module.ts" => <<-TS,
+          import type { Value } from './types';
+          type Hidden = Value;
+          enum ModuleValue { Current = 21 }
+          const current: Value = ModuleValue.Current;
+          export default current;
+          TS
+        "types.ts"    => "export type Value = number;\n",
+        "config.json" => %({ "bonus": 1 }\n),
+        "other.js"    => "export const jsValue = 21;\n",
+      })
+      ctx.import("app.ts")
+      ctx.import("app.ts")
+      ctx.eval("[__run_result, __count].join(',');\n").should eq("43,1")
+    end
+  end
+
+  it "reused_transform_context" do
+    run_ts("enum Again { Value = 42 }\nAgain.Value;\n", "second.ts").should eq(42)
+  end
+
+  it "parse_error" do
+    expect_raises(TSJS::SyntaxError, /parse\.ts/) { run_ts("const value: = 1;\n", "parse.ts") }
+  end
+
+  it "promise_completion (awaited here; libtsjs rejected it)" do
+    run_ts("Promise.resolve(1);\n", "promise.ts").should eq(1)
+  end
+
+  it "exception" do
+    expect_raises(TSJS::ScriptError, /boom/) { run_ts("throw new Error('boom');\n", "bad.ts") }
+  end
+
+  it "tsx_rejected" do
+    expect_raises(TSJS::UnsupportedError) { run_ts("const element = <div />;\n", "component.tsx") }
+  end
+
+  it "timeout" do
+    with_context(timeout: 10.milliseconds) do |ctx|
+      expect_raises(TSJS::TimeoutError) { ctx.eval(TSJS.transform("for (;;) {}\n", "timeout.ts")) }
+    end
+  end
+
+  it "escape_check" do
+    with_context do |ctx|
+      serve(ctx, {"escape.ts" => "import leak from '../outside-zone/leak';\nleak;\n", "outside-zone/leak.ts" => "export default 1;\n"})
+      expect_raises(TSJS::ModuleNotFoundError) { ctx.import("escape.ts") }
+    end
+  end
+
+  it "the radbas flow shape: export default async (event, ctx) => …" do
+    with_context do |ctx|
+      serve(ctx, {"flows/notify.ts" => <<-TS})
+        type Event = { dossier: { id: number; title: string } };
+        type Ctx = { channel: string };
+        export default async (event: Event, ctx: Ctx) => {
+          await null;
+          return { to: ctx.channel, text: `#${event.dossier.id}: ${event.dossier.title}` };
+        };
+        TS
+      mod = ctx.import("flows/notify.ts")
+      ctx.call(mod, "default", [JSON.parse(%({"dossier": {"id": 7, "title": "Roof"}})), {"channel" => "ops"}])
+        .should eq(JSON.parse(%({"to": "ops", "text": "#7: Roof"})))
+    end
+  end
+end

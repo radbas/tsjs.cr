@@ -290,7 +290,7 @@ module TSJS
     # :nodoc:
     def normalize_module(base : String, specifier : String) : LibC::Char*
       raise BusyError.new("context is closing") if @closing
-      name = resolve_module(base, specifier)
+      name = @permissive_imports ? specifier : resolve_module(base, specifier)
       LibQuickJS.js_strdup(@raw, name)
     rescue ex
       throw_error(ex)
@@ -300,6 +300,7 @@ module TSJS
     # :nodoc:
     def load_module(name : String, attributes : LibQuickJS::JSValue) : LibQuickJS::JSModuleDef
       raise BusyError.new("context is closing") if @closing
+      return compile_module(name, "") if @permissive_imports
       source = @sources[name]? || resolve_source(name) || raise ModuleNotFoundError.new(name)
       if import_type(attributes) == "json" && !source.kind.json?
         raise ScriptError.new("TypeError", "#{name} isn't a JSON module but was imported with type: \"json\"")

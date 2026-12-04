@@ -6,6 +6,7 @@ require "./tsjs/runtime"
 require "./tsjs/module_loader"
 require "./tsjs/context"
 require "./tsjs/host_function"
+require "./tsjs/transformer"
 
 # Runs TypeScript in Crystal.
 #
@@ -17,10 +18,5 @@ module TSJS
   # Version of the linked QuickJS-ng engine, e.g. `"0.15.1"`.
   def self.quickjs_version : String
     String.new(LibQuickJS.JS_GetVersion)
-  end
-
-  # :nodoc:
-  def self.transform_cached(source : String, filename : String) : String
-    raise UnsupportedError.new("TypeScript modules aren't supported yet: #{filename}")
   end
 end

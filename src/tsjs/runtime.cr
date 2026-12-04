@@ -212,6 +212,7 @@ module TSJS
     # run with the interrupt forced on: each stops at its first interrupt
     # poll, host functions refuse to run, and errors are dropped.
     protected def discard_jobs : Nil
+      previous = @interrupt
       @interrupt = Interrupt::Discarding
       count = 0
       while LibQuickJS.JS_IsJobPending(@raw)
@@ -224,6 +225,8 @@ module TSJS
         end
         count += 1
       end
+    ensure
+      @interrupt = previous if previous
     end
 
     protected def report_unhandled_rejection(error : Error) : Nil
