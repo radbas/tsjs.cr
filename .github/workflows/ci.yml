@@ -37,20 +37,23 @@ jobs:
   musl:
     name: musl ${{ matrix.arch }} (Alpine)
     runs-on: ${{ matrix.os }}
-    container: crystallang/crystal:latest-alpine
     strategy:
       fail-fast: false
       matrix:
         include:
           - { os: ubuntu-24.04, arch: x86_64 }
           - { os: ubuntu-24.04-arm, arch: aarch64 }
+    # Not `container:`: GitHub runs JavaScript actions (checkout) inside Alpine
+    # containers only on x64 runners. Check out on the host, then run in Alpine.
     steps:
       - uses: actions/checkout@v4
-      - run: apk add --no-cache make
-      - run: make deps
-      - run: make spec
-      - name: static build
+      - name: spec and static build (Alpine)
         run: |
-          make ext
-          crystal build --static -o bin/version tools/version.cr
-          test "$(bin/version)" = "$(cat vendor/quickjs/VERSION)"
+          docker run --rm -v "$PWD:/src" -w /src crystallang/crystal:latest-alpine sh -euxc '
+            apk add --no-cache make
+            make deps
+            make spec
+            make ext
+            crystal build --static -o bin/version tools/version.cr
+            test "$(bin/version)" = "$(cat vendor/quickjs/VERSION)"
+          '
