@@ -19,6 +19,15 @@ describe "modules" do
     end
   end
 
+  it "picks a source kind from the extension with Source.for" do
+    {"a.ts" => :typescript, "a.mts" => :typescript, "a.js" => :javascript, "a.mjs" => :javascript, "a.json" => :json}.each do |name, kind|
+      TSJS::Source.for(name, "").kind.should eq(TSJS::Source::Kind.parse(kind.to_s))
+    end
+    %w[radbas a.tsx a.jsx a.cts a.cjs a.txt].each do |name|
+      expect_raises(ArgumentError, /can't tell the source kind of "#{name}"/) { TSJS::Source.for(name, "") }
+    end
+  end
+
   it "uses specifiers as written, without adding extensions" do
     with_context do |ctx|
       asked = [] of String
@@ -31,7 +40,7 @@ describe "modules" do
       }
       ctx.module_loader = ->(name : String) {
         asked << name
-        files[name]?.try { |code| TSJS::Source.for(name, code) }
+        files[name]?.try { |code| TSJS::Source.new(code, :javascript) }
       }
       ctx.call(ctx.import("main.js"), "default").should eq(JSON.parse(%(["mjs", "b"])))
       asked.should eq(["main.js", "a.mjs", "b"])
@@ -162,22 +171,13 @@ describe "modules" do
 
     it "rejects bare specifiers unless allowed" do
       with_context do |ctx|
-        serve(ctx, {"radbas" => %(export const name = "radbas";), "lodash" => ""})
+        ctx.module_loader { |name| TSJS::Source.new(%(export const name = "radbas";), :javascript) if name == "radbas" }
         expect_raises(TSJS::ModuleNotFoundError, /bare specifier/) do
           ctx.eval(%(import "lodash";), "m.js", module: true)
         end
         ctx.allow_module("radbas")
         ctx.eval(%(import { name } from "radbas"; globalThis.n = name;), "n.js", module: true)
         ctx.eval("n").should eq("radbas")
-      end
-    end
-
-    it "rejects .tsx, .jsx, .cts and .cjs" do
-      with_context do |ctx|
-        serve(ctx, {"a.tsx" => "", "a.jsx" => "", "a.cts" => "", "a.cjs" => ""})
-        %w[a.tsx a.jsx a.cts a.cjs].each do |name|
-          expect_raises(TSJS::ModuleNotFoundError, /unsupported module type/) { ctx.import(name) }
-        end
       end
     end
 

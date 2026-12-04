@@ -36,10 +36,9 @@ module TSJS
     #
     # Raises `SyntaxError` (with 1-based line and column) for invalid or
     # non-erasable TypeScript (enums, parameter properties, namespaces with
-    # runtime code, `import x =`, `export =`), `UnsupportedError` for `.tsx`,
-    # `.jsx`, `.cts` and `.cjs`.
+    # runtime code, `import x =`, `export =`). *filename* only names the
+    # source in errors.
     def transform(source : String, filename : String = "<input>.ts") : String
-      check_supported(filename)
       LibQuickJS.JS_UpdateStackTop(@runtime.raw)
       result = @context.call("__tsjs_transform", [source, filename])
       if error = result["error"]?
@@ -68,13 +67,6 @@ module TSJS
       @closed = true
       @context.free
       @runtime.close
-    end
-
-    private def check_supported(filename : String) : Nil
-      ext = File.extname(filename)
-      if ModuleLoader::UNSUPPORTED_EXTENSIONS.includes?(ext)
-        raise UnsupportedError.new("unsupported source type #{ext} (JSX and CommonJS aren't supported): #{filename}")
-      end
     end
 
     # Sucrase errors carry `loc` (1-based line and column) and read
@@ -183,7 +175,7 @@ module TSJS
     healthy = true
     begin
       yield transformer
-    rescue ex : SyntaxError | UnsupportedError
+    rescue ex : SyntaxError
       raise ex
     rescue ex
       # The transformer's engine may be in a bad state (e.g. out of memory):

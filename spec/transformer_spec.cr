@@ -179,9 +179,10 @@ describe "TSJS.transform" do
     error.message.should eq("parse.ts:2:14: Unexpected token")
   end
 
-  it "rejects .tsx, .jsx, .cts and .cjs" do
-    %w[a.tsx a.jsx a.cts a.cjs].each do |name|
-      expect_raises(TSJS::UnsupportedError, /unsupported source type/) { TSJS.transform("1", name) }
+  it "uses the filename only to name the source in errors" do
+    TSJS.transform("const x: number = 1;", "a.tsx").should eq("const x = 1;")
+    expect_raises(TSJS::SyntaxError, "a.tsx:1:22: Unexpected token, expected \">\"") do
+      TSJS.transform("const element = <div />;", "a.tsx")
     end
   end
 
@@ -332,7 +333,7 @@ describe "libtsjs test_runtime.c" do
   end
 
   it "tsx_rejected" do
-    expect_raises(TSJS::UnsupportedError) { run_ts("const element = <div />;\n", "component.tsx") }
+    expect_raises(TSJS::SyntaxError, /component\.tsx/) { run_ts("const element = <div />;\n", "component.tsx") }
   end
 
   it "timeout" do

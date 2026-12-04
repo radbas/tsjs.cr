@@ -12,13 +12,16 @@ module TSJS
       Json
     end
 
-    # A source whose kind follows *name*'s extension: `.ts`/`.mts` are
-    # TypeScript, `.json` is JSON, anything else JavaScript.
+    # A source whose kind follows *name*'s extension: `.ts` and `.mts` are
+    # TypeScript, `.js` and `.mjs` JavaScript, `.json` JSON. Raises
+    # `ArgumentError` for any other name; use `Source.new` with a kind.
     def self.for(name : String, code : String) : Source
       kind = case File.extname(name)
              when ".ts", ".mts" then Kind::Typescript
+             when ".js", ".mjs" then Kind::Javascript
              when ".json"       then Kind::Json
-             else                    Kind::Javascript
+             else
+               raise ArgumentError.new("can't tell the source kind of #{name.inspect} from its extension; use Source.new(code, kind)")
              end
       new(code, kind)
     end
@@ -29,8 +32,6 @@ module TSJS
   # Module names are POSIX-style paths relative to a virtual root, such as
   # `flows/notify.ts`. Nothing touches the filesystem.
   module ModuleLoader
-    UNSUPPORTED_EXTENSIONS = {".tsx", ".jsx", ".cts", ".cjs"}
-
     # Resolves *specifier*, imported by the module *base*, to a module name.
     # Names are used as written: no extension is added.
     #
@@ -41,9 +42,7 @@ module TSJS
     def self.resolve(base : String, specifier : String, allowed : Set(String)) : String
       if relative?(specifier)
         path = join(directory(base), specifier)
-        raise ModuleNotFoundError.new(specifier, "module specifier escapes the module root: #{specifier}") unless path
-        reject_unsupported(specifier, path)
-        path
+        path || raise ModuleNotFoundError.new(specifier, "module specifier escapes the module root: #{specifier}")
       elsif allowed.includes?(specifier)
         specifier
       else
@@ -58,13 +57,6 @@ module TSJS
 
     def self.relative?(specifier : String) : Bool
       specifier.starts_with?("./") || specifier.starts_with?("../")
-    end
-
-    def self.reject_unsupported(specifier : String, path : String) : Nil
-      ext = File.extname(path)
-      if UNSUPPORTED_EXTENSIONS.includes?(ext)
-        raise ModuleNotFoundError.new(specifier, "unsupported module type #{ext} (JSX and CommonJS aren't supported): #{specifier}")
-      end
     end
 
     private def self.directory(base : String) : String

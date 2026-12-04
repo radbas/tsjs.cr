@@ -96,8 +96,4 @@ module TSJS
   # was closed.
   class BusyError < Error
   end
-
-  # The source type isn't supported (`.tsx`, `.jsx`, `.cts`, `.cjs`).
-  class UnsupportedError < Error
-  end
 end

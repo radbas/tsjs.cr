@@ -95,8 +95,10 @@ Jobs still queued when the context ends are discarded and never run.
 Module names are POSIX-style paths below a virtual root. The resolver
 (`ctx.module_loader`) gets a name and returns a `TSJS::Source` or `nil`:
 
-- `TSJS::Source.new(code, :typescript | :javascript | :json)`, or
-  `TSJS::Source.for(name, code)` to pick the kind from the extension.
+- `TSJS::Source.new(code, :typescript | :javascript | :json)`. The kind alone
+  decides how a module is treated; its name doesn't. `TSJS::Source.for(name,
+  code)` picks the kind from `.ts`/`.mts`, `.js`/`.mjs` or `.json` and raises
+  `ArgumentError` for any other name.
 - `./x` and `../x` resolve against the importing module; `..` above the root is
   rejected.
 - Specifiers are used as written, as in browsers and Node: `./util.ts`, not
@@ -105,7 +107,7 @@ Module names are POSIX-style paths below a virtual root. The resolver
 - Bare specifiers are rejected unless allowed with `ctx.allow_module("radbas")`,
   which is how you offer your own virtual modules.
 - Absolute paths, URLs and scheme specifiers (`qjs:std`, `node:fs`) are
-  rejected, and so are `.tsx`, `.jsx`, `.cts` and `.cjs`.
+  rejected.
 - JSON modules export the parsed value as default. The only accepted import
   attribute is `with { type: "json" }`. A module's identity includes its
   attributes: importing the same file with and without them yields two
@@ -182,7 +184,6 @@ Every public method raises a subclass of `TSJS::Error`:
 | `TSJS::ModuleNotFoundError`   | the resolver returned `nil`, or the specifier isn't allowed; `#specifier` |
 | `TSJS::ConversionError`       | a value isn't JSON-representable |
 | `TSJS::BusyError`             | the runtime is already running a context, or is closed |
-| `TSJS::UnsupportedError`      | `.tsx`, `.jsx`, `.cts` or `.cjs` given to the transformer |
 
 Once a run timed out or was cancelled, every further call in that block raises
 the same error.
