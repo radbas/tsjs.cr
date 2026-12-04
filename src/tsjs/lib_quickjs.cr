@@ -8,8 +8,8 @@
   {% end %}
 {% end %}
 
-# Raw bindings for the QuickJS-ng engine core, version 0.15.1
-# (vendor/quickjs/quickjs.h).
+# Raw bindings for the vendored QuickJS-ng engine core
+# (vendor/quickjs/quickjs.h, version in vendor/quickjs/VERSION).
 #
 # Only the exported API that the wrappers use is bound. The header's
 # `static inline` helpers (value constructors, tag checks) are ported to
@@ -38,14 +38,15 @@ lib LibQuickJS
 
   # --- values ------------------------------------------------------------------
 
-  # `struct { union { int32; double; void*; int32 } u; int64_t tag; }` on 64-bit
-  # targets (no NaN boxing).
+  # `struct { union { uint64; double; void*; int32 } u; int64_t tag; }` on
+  # 64-bit targets (no NaN boxing).
   #
   # Declared as two 64-bit integers, not as a Crystal union: the C union holds
   # a pointer, so x86_64 SysV classifies the struct as INTEGER/INTEGER, the
   # same as two `UInt64`. On aarch64 it is a non-HFA 16-byte composite passed
   # in two registers either way. Doubles are bit-cast from `u`, int32 is its
-  # low 32 bits. spec/abi_spec.cr checks this against the engine.
+  # low 32 bits (`JS_MKVAL` zero-extends it to all 64). spec/abi_spec.cr
+  # checks this against the engine.
   struct JSValue
     u : UInt64
     tag : Int64
@@ -101,7 +102,7 @@ lib LibQuickJS
 
   # --- callbacks -----------------------------------------------------------------
 
-  alias JSInterruptHandler = JSRuntime, Void* -> LibC::Int
+  alias JSInterruptHandler = JSContext, Void* -> LibC::Int
   alias JSHostPromiseRejectionTracker = JSContext, JSValue, JSValue, Bool, Void* -> Void
   alias JSModuleNormalizeFunc = JSContext, LibC::Char*, LibC::Char*, Void* -> LibC::Char*
   alias JSModuleLoaderFunc2 = JSContext, LibC::Char*, Void*, JSValue -> JSModuleDef

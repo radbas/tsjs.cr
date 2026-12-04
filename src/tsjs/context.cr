@@ -9,8 +9,8 @@ module TSJS
     # The engine's built-in objects that every context gets.
     #
     # BaseObjects already includes BigInt, and RegExp includes the RegExp
-    # compiler (QuickJS-ng 0.15.1). Eval is needed by `JS_Eval`. Left out:
-    # WeakRef/FinalizationRegistry (behaviour depends on the GC), Performance,
+    # compiler. Eval is needed by `JS_Eval`. Left out: WeakRef and
+    # FinalizationRegistry (behaviour depends on the GC), Performance,
     # DOMException and atob/btoa.
     INTRINSICS = %w[BaseObjects Date Eval RegExp JSON Proxy MapSet TypedArrays Promise]
 

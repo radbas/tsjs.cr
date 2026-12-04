@@ -243,7 +243,7 @@ end
 
 # Interrupt handler (`JSInterruptHandler`). Polled by the engine while
 # JavaScript runs; a non-zero result throws an uncatchable "interrupted" error.
-fun __tsjs_interrupt_handler(rt : LibQuickJS::JSRuntime, opaque : Void*) : LibC::Int
+fun __tsjs_interrupt_handler(ctx : LibQuickJS::JSContext, opaque : Void*) : LibC::Int
   begin
     Box(TSJS::Runtime).unbox(opaque).interrupt? ? 1 : 0
   rescue

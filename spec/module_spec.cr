@@ -45,14 +45,14 @@ describe "modules" do
     end
   end
 
-  it "imports JSON with and without attributes" do
+  it "imports JSON with and without attributes, as separate module instances" do
     with_context do |ctx|
       serve(ctx, {
-        "main.js"     => %(import a from "./config.json"; import b from "./config.json" with { type: "json" }; export default () => a === b && a.bonus;),
+        "main.js"     => %(import a from "./config.json"; import b from "./config.json" with { type: "json" }; import c from "./config.json"; export default () => [a === b, a === c, a.bonus, b.bonus];),
         "config.json" => %({ "bonus": 1, "__proto__": { "own": true } }),
       })
       mod = ctx.import("main.js")
-      ctx.call(mod, "default").should eq(1)
+      ctx.call(mod, "default").should eq([false, true, 1, 1])
       ctx.eval(%(import c from "./config.json"; globalThis.own = Object.hasOwn(c, "__proto__");), "m.js", module: true)
       ctx.eval("own").should be_true
     end

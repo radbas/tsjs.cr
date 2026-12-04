@@ -42,6 +42,15 @@ describe "limits" do
     end
   end
 
+  it "doesn't let JavaScript catch a MemoryError" do
+    # The timeout turns a caught (swallowed) MemoryError into a failure, not a hang.
+    with_context(timeout: 5.seconds, memory_limit: 8 * 1024 * 1024) do |ctx|
+      expect_raises(TSJS::MemoryError) do
+        ctx.eval("let a = []; for (;;) { try { for (;;) a.push('x'.repeat(100000) + a.length) } catch (e) { a = [] } finally {} }")
+      end
+    end
+  end
+
   it "recovers after MemoryError" do
     with_runtime(memory_limit: 8 * 1024 * 1024) do |runtime|
       runtime.with_context do |ctx|

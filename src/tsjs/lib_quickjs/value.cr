@@ -1,5 +1,5 @@
 # Ports of the `static inline` helpers and value macros of quickjs.h
-# (QuickJS-ng 0.15.1, 64-bit layout without NaN boxing).
+# (64-bit layout without NaN boxing).
 #
 # Keep these 1:1 with the header. After a QuickJS-ng bump, diff quickjs.h and
 # re-check every helper here; spec/abi_spec.cr compares them with values the
@@ -29,7 +29,7 @@ module TSJS::QJS
   alias JSValue = LibQuickJS::JSValue
   alias JSContext = LibQuickJS::JSContext
 
-  # `JS_MKVAL(tag, int32)`: the union's int32 member is its low 32 bits.
+  # `JS_MKVAL(tag, int32)`: the payload is zero-extended to the union's 64 bits.
   @[AlwaysInline]
   def self.mkval(tag : Int32, val : Int32) : JSValue
     JSValue.new(u: val.to_u32!.to_u64, tag: tag.to_i64)
