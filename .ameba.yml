@@ -1,0 +1,15 @@
+# Lint configuration for bin/ameba (built with `make deps`).
+
+Excluded:
+  - lib/**/*.cr
+  - tmp/**/*.cr
+
+# Specs assert on optional values directly.
+Lint/NotNil:
+  Excluded:
+    - spec/**/*.cr
+
+# The soak test and the benchmark are standalone programs, not spec files.
+Lint/SpecFilename:
+  Excluded:
+    - spec/leak/*.cr

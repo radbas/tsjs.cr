@@ -1,0 +1,11 @@
+/docs/
+/lib/
+/bin/
+/.shards/
+/tmp/
+shard.lock
+*.dwarf
+/ext/build/
+/ext/libquickjs.a
+/ext/libquickjs-debug.a
+/tools/sucrase/node_modules/

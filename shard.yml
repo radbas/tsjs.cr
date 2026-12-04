@@ -1,0 +1,25 @@
+name: tsjs
+version: 0.1.0
+
+authors:
+  - Johannes Rabausch <mail@jrabausch.de>
+
+description: |
+  Runs TypeScript in Crystal: Sucrase lowers it to JavaScript, an embedded
+  QuickJS-ng engine runs it, sandboxed and with limits.
+
+crystal: ">= 1.22.0"
+
+license: MIT
+
+scripts:
+  postinstall: make -C ext
+
+targets:
+  ameba:
+    main: lib/ameba/bin/ameba.cr
+
+development_dependencies:
+  ameba:
+    github: crystal-ameba/ameba
+    version: ~> 1.7.0

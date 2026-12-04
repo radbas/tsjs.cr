@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  glibc:
+    name: glibc ${{ matrix.arch }} / Crystal ${{ matrix.crystal }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, arch: x86_64, crystal: "1.22.0" }
+          - { os: ubuntu-24.04, arch: x86_64, crystal: latest }
+          - { os: ubuntu-24.04-arm, arch: aarch64, crystal: "1.22.0" }
+          - { os: ubuntu-24.04-arm, arch: aarch64, crystal: latest }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: crystal-lang/install-crystal@v1
+        with:
+          crystal: ${{ matrix.crystal }}
+      - run: make deps
+      - run: make format-check
+      - run: make lint
+      - run: make spec
+      - name: static build
+        run: |
+          make ext
+          crystal build --static -o bin/version tools/version.cr
+          test "$(bin/version)" = "$(cat vendor/quickjs/VERSION)"
+
+  musl:
+    name: musl ${{ matrix.arch }} (Alpine)
+    runs-on: ${{ matrix.os }}
+    container: crystallang/crystal:latest-alpine
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, arch: x86_64 }
+          - { os: ubuntu-24.04-arm, arch: aarch64 }
+    steps:
+      - uses: actions/checkout@v4
+      - run: apk add --no-cache make
+      - run: make deps
+      - run: make spec
+      - name: static build
+        run: |
+          make ext
+          crystal build --static -o bin/version tools/version.cr
+          test "$(bin/version)" = "$(cat vendor/quickjs/VERSION)"
