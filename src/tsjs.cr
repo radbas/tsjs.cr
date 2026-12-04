@@ -1,5 +1,9 @@
 require "./tsjs/lib_quickjs"
 require "./tsjs/lib_quickjs/value"
+require "./tsjs/errors"
+require "./tsjs/value"
+require "./tsjs/runtime"
+require "./tsjs/context"
 
 # Runs TypeScript in Crystal.
 #

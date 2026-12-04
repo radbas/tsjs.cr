@@ -5,9 +5,13 @@ SOAK_SCALE ?= 1
 
 SOURCES := $(shell find src -name '*.cr') src/tsjs/sucrase/bundle.js
 
-.PHONY: all deps ext ext-debug spec lint format format-check leakcheck valgrind sucrase bench clean
+
+.PHONY: all check deps ext ext-debug spec lint format format-check leakcheck valgrind sucrase bench clean
 
 all: ext
+
+# What CI runs.
+check: format-check lint spec
 
 deps: lib/.shards.info bin/ameba
 

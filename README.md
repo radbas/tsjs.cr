@@ -5,7 +5,7 @@ Runs TypeScript in Crystal. TypeScript is lowered to JavaScript with
 [QuickJS-ng](https://github.com/quickjs-ng/quickjs) engine, sandboxed and with
 limits.
 
-Work in progress; see [PLAN.md](PLAN.md).
+Work in progress.
 
 ## Installation
 
