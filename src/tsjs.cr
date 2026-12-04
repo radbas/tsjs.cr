@@ -5,6 +5,7 @@ require "./tsjs/value"
 require "./tsjs/runtime"
 require "./tsjs/module_loader"
 require "./tsjs/context"
+require "./tsjs/host_function"
 
 # Runs TypeScript in Crystal.
 #

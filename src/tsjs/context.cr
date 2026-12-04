@@ -79,7 +79,7 @@ module TSJS
       enter!
       type = is_module ? LibQuickJS::JS_EVAL_TYPE_MODULE : LibQuickJS::JS_EVAL_TYPE_GLOBAL
       compiled = compile(code, filename, type)
-      take_json(await(check(LibQuickJS.JS_EvalFunction(@raw, compiled))))
+      take_json(await(check(LibQuickJS.JS_EvalFunction(@raw, compiled)))).tap { check_fatal! }
     end
 
     # Loads, links and evaluates the module *name* and returns its namespace.
@@ -94,6 +94,7 @@ module TSJS
       compiled = compile(code, "<import>", LibQuickJS::JS_EVAL_TYPE_GLOBAL)
       namespace = await(check(LibQuickJS.JS_EvalFunction(@raw, compiled)))
       @namespaces << namespace
+      check_fatal!
       Module.new(self, name, namespace)
     end
 
@@ -130,7 +131,7 @@ module TSJS
         argv.each { |value| LibQuickJS.JS_FreeValue(@raw, value) }
         LibQuickJS.JS_FreeValue(@raw, function)
       end
-      take_json(await(check(result)))
+      take_json(await(check(result))).tap { check_fatal! }
     end
 
     private def root_specifier(name : String) : String
@@ -169,6 +170,7 @@ module TSJS
     private def enter! : Nil
       raise BusyError.new("context was freed: it can't be used outside Runtime#with_context") if @freed || @closing
       @runtime.check_budget!
+      check_fatal!
     end
 
     # --- running JavaScript -----------------------------------------------------------
@@ -451,7 +453,7 @@ module TSJS
     # Maps a thrown JavaScript value to a Crystal error. Doesn't take
     # ownership.
     protected def exception_to_error(exception : LibQuickJS::JSValue, compiling : String? = nil) : Error
-      if error = @runtime.interrupt_error
+      if error = @runtime.interrupt_error || @fatal
         return error
       end
       if QJS.object?(exception) && (entry = @thrown[exception.u]?)
