@@ -19,17 +19,26 @@ describe "modules" do
     end
   end
 
-  it "tries extensions in order" do
+  it "uses specifiers as written, without adding extensions" do
     with_context do |ctx|
-      serve(ctx, {
-        "main.js"   => %(import a from "./a"; import b from "./b"; import c from "./c"; export default () => [a, b, c];),
-        "a.mjs"     => %(export default "mjs";),
-        "b.js"      => %(export default "js";),
-        "b.mjs"     => %(export default "not this";),
-        "c.json"    => %({"json": true}),
-        "c.js.json" => %(0),
-      })
-      ctx.call(ctx.import("main"), "default").should eq(JSON.parse(%(["mjs", "js", {"json": true}])))
+      asked = [] of String
+      files = {
+        "main.js"  => %(import a from "./a.mjs"; import b from "./b"; export default () => [a, b];),
+        "a.mjs"    => %(export default "mjs";),
+        "b"        => %(export default "b";),
+        "util.ts"  => %(export default 1;),
+        "other.js" => %(import u from "./util"; export default u;),
+      }
+      ctx.module_loader = ->(name : String) {
+        asked << name
+        files[name]?.try { |code| TSJS::Source.for(name, code) }
+      }
+      ctx.call(ctx.import("main.js"), "default").should eq(JSON.parse(%(["mjs", "b"])))
+      asked.should eq(["main.js", "a.mjs", "b"])
+      error = expect_raises(TSJS::ModuleNotFoundError, "module not found: ./util (relative specifiers need the file extension, e.g. ./util.ts)") do
+        ctx.import("other.js")
+      end
+      error.specifier.should eq("./util")
     end
   end
 

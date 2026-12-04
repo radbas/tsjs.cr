@@ -18,9 +18,9 @@ module TSJS
 
     getter runtime : Runtime
 
-    # Called with a module name (`flows/notify.ts`, or each extension
-    # candidate of `./util`); returns its source, or nil if there is no such
-    # module. Without a resolver, nothing can be imported.
+    # Called with a module name (`flows/notify.ts`); returns its source, or
+    # nil if there is no such module. Without a resolver, nothing can be
+    # imported.
     property module_loader : ModuleResolver?
 
     # :nodoc:
@@ -85,8 +85,8 @@ module TSJS
     # Loads, links and evaluates the module *name* and returns its namespace.
     # Top-level `await` is awaited.
     #
-    # *name* is relative to the module root (`flows/notify.ts`, `./notify`) or
-    # an allowed bare specifier. Extensions are tried as for imports.
+    # *name* is relative to the module root (`flows/notify.ts`) or an allowed
+    # bare specifier, and used as written, like an import specifier.
     def import(name : String) : Module
       enter!
       specifier = root_specifier(name)
@@ -322,13 +322,14 @@ module TSJS
     end
 
     private def resolve_module(base : String, specifier : String) : String
-      path = ModuleLoader.resolve(base, specifier, @allowed_modules)
-      ModuleLoader.candidates(path).each do |name|
-        return name if @sources.has_key?(name)
-        if source = resolve_source(name)
-          @sources[name] = source
-          return name
-        end
+      name = ModuleLoader.resolve(base, specifier, @allowed_modules)
+      return name if @sources.has_key?(name)
+      if source = resolve_source(name)
+        @sources[name] = source
+        return name
+      end
+      if ModuleLoader.relative?(specifier) && File.extname(name).empty?
+        raise ModuleNotFoundError.new(specifier, "module not found: #{specifier} (relative specifiers need the file extension, e.g. #{specifier}.ts)")
       end
       raise ModuleNotFoundError.new(specifier)
     end

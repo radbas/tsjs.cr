@@ -78,7 +78,7 @@ runtime.close
 - `ctx.eval(code, filename, module: true)` runs an ES module (imports relative to
   *filename*, top-level `await`); returns `nil`.
 - `ctx.import(name)` returns a `TSJS::Module`. *name* is relative to the module
-  root (`flows/notify.ts`, `./notify`) or an allowed bare specifier.
+  root (`flows/notify.ts`) or an allowed bare specifier.
 - `ctx.call(mod, export, args)` and `ctx.call(global_function, args)` call a
   function with JSON arguments (anything with `to_json`) and return the result
   as JSON. A returned promise is awaited.
@@ -99,8 +99,9 @@ Module names are POSIX-style paths below a virtual root. The resolver
   `TSJS::Source.for(name, code)` to pick the kind from the extension.
 - `./x` and `../x` resolve against the importing module; `..` above the root is
   rejected.
-- Extensions are tried in the order `""`, `.ts`, `.mts`, `.js`, `.mjs`, `.json`;
-  the resolver is asked for each candidate.
+- Specifiers are used as written, as in browsers and Node: `./util.ts`, not
+  `./util`. The resolver is asked for exactly that name. In the editor,
+  `"allowImportingTsExtensions": true` lets TypeScript accept `.ts` imports.
 - Bare specifiers are rejected unless allowed with `ctx.allow_module("radbas")`,
   which is how you offer your own virtual modules.
 - Absolute paths, URLs and scheme specifiers (`qjs:std`, `node:fs`) are

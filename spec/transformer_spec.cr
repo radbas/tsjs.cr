@@ -79,7 +79,7 @@ describe "TSJS.transform" do
     it "supports type-only imports and exports" do
       with_context do |ctx|
         serve(ctx, {
-          "main.ts"  => %(import type { Value } from "./types";\nimport { type Other, real } from "./types";\nexport type { Value };\nconst v: Value = real;\nexport default (): Other => v;),
+          "main.ts"  => %(import type { Value } from "./types.ts";\nimport { type Other, real } from "./types.ts";\nexport type { Value };\nconst v: Value = real;\nexport default (): Other => v;),
           "types.ts" => %(export type Value = number;\nexport type Other = Value;\nexport const real = 7;),
         })
         ctx.call(ctx.import("main.ts"), "default").should eq(7)
@@ -292,14 +292,14 @@ describe "libtsjs test_runtime.c" do
     with_context do |ctx|
       serve(ctx, {
         "app.ts" => <<-TS,
-          import mod from './module';
+          import mod from './module.ts';
           import { jsValue } from './other.js';
           import config from './config.json';
           globalThis.__count = (globalThis.__count ?? 0) + 1;
           globalThis.__run_result = mod + jsValue + config.bonus;
           TS
         "module.ts" => <<-TS,
-          import type { Value } from './types';
+          import type { Value } from './types.ts';
           type Hidden = Value;
           const ModuleValue = { Current: 21 } as const;
           const current: Value = ModuleValue.Current;
@@ -343,7 +343,7 @@ describe "libtsjs test_runtime.c" do
 
   it "escape_check" do
     with_context do |ctx|
-      serve(ctx, {"escape.ts" => "import leak from '../outside-zone/leak';\nleak;\n", "outside-zone/leak.ts" => "export default 1;\n"})
+      serve(ctx, {"escape.ts" => "import leak from '../outside-zone/leak.ts';\nleak;\n", "outside-zone/leak.ts" => "export default 1;\n"})
       expect_raises(TSJS::ModuleNotFoundError) { ctx.import("escape.ts") }
     end
   end

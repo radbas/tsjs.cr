@@ -29,14 +29,10 @@ module TSJS
   # Module names are POSIX-style paths relative to a virtual root, such as
   # `flows/notify.ts`. Nothing touches the filesystem.
   module ModuleLoader
-    # Tried in this order for every specifier; the resolver is asked for each
-    # candidate until one exists.
-    EXTENSIONS = ["", ".ts", ".mts", ".js", ".mjs", ".json"]
-
     UNSUPPORTED_EXTENSIONS = {".tsx", ".jsx", ".cts", ".cjs"}
 
-    # Resolves *specifier*, imported by the module *base*, to a module path
-    # (before extensions are tried).
+    # Resolves *specifier*, imported by the module *base*, to a module name.
+    # Names are used as written: no extension is added.
     #
     # - `./x` and `../x` resolve against *base*'s directory; `..` above the
     #   root is rejected.
@@ -62,11 +58,6 @@ module TSJS
 
     def self.relative?(specifier : String) : Bool
       specifier.starts_with?("./") || specifier.starts_with?("../")
-    end
-
-    # The candidate module names for a resolved *path*.
-    def self.candidates(path : String) : Array(String)
-      EXTENSIONS.map { |ext| path + ext }
     end
 
     def self.reject_unsupported(specifier : String, path : String) : Nil
