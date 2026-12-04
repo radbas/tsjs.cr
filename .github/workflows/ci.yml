@@ -17,7 +17,7 @@ jobs:
           - { os: ubuntu-24.04-arm, arch: aarch64, crystal: "1.22.0" }
           - { os: ubuntu-24.04-arm, arch: aarch64, crystal: latest }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: crystal-lang/install-crystal@v1
         with:
           crystal: ${{ matrix.crystal }}
@@ -46,7 +46,7 @@ jobs:
     # Not `container:`: GitHub runs JavaScript actions (checkout) inside Alpine
     # containers only on x64 runners. Check out on the host, then run in Alpine.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: spec and static build (Alpine)
         run: |
           docker run --rm -v "$PWD:/src" -w /src crystallang/crystal:latest-alpine sh -euxc '
