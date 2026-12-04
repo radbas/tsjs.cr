@@ -144,14 +144,12 @@ lib LibQuickJS
   fun JS_AddIntrinsicBaseObjects(ctx : JSContext) : LibC::Int
   fun JS_AddIntrinsicDate(ctx : JSContext) : LibC::Int
   fun JS_AddIntrinsicEval(ctx : JSContext) : LibC::Int
-  fun JS_AddIntrinsicRegExpCompiler(ctx : JSContext) : Void
   fun JS_AddIntrinsicRegExp(ctx : JSContext) : LibC::Int
   fun JS_AddIntrinsicJSON(ctx : JSContext) : LibC::Int
   fun JS_AddIntrinsicProxy(ctx : JSContext) : LibC::Int
   fun JS_AddIntrinsicMapSet(ctx : JSContext) : LibC::Int
   fun JS_AddIntrinsicTypedArrays(ctx : JSContext) : LibC::Int
   fun JS_AddIntrinsicPromise(ctx : JSContext) : LibC::Int
-  fun JS_AddIntrinsicBigInt(ctx : JSContext) : LibC::Int
 
   # --- values ------------------------------------------------------------------------
 
