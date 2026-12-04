@@ -28,7 +28,13 @@ module TSJS
       None
       Timeout
       Cancelled
+      Discarding
     end
+
+    Log = ::Log.for("tsjs")
+
+    # At most this many leftover promise jobs are discarded after a run.
+    MAX_DISCARDED_JOBS = 100_000
 
     DEFAULT_MEMORY_LIMIT = 64_i64 * 1024 * 1024
     DEFAULT_STACK_SIZE   = 1_i64 * 1024 * 1024
@@ -40,6 +46,11 @@ module TSJS
 
     # :nodoc:
     getter raw : LibQuickJS::JSRuntime
+
+    # Receives promise rejections that no handler caught by the end of a run.
+    # They don't fail the run. Without a hook they are logged as warnings
+    # (`Log` source "tsjs").
+    property on_unhandled_rejection : Proc(Error, Nil)?
 
     # The context of the running `#with_context` block. Holding it here keeps
     # it reachable for the GC while C code points at it.
@@ -66,6 +77,14 @@ module TSJS
       opaque = Box.box(self)
       LibQuickJS.JS_SetRuntimeOpaque(@raw, opaque)
       LibQuickJS.JS_SetInterruptHandler(@raw, ->__tsjs_interrupt_handler, opaque)
+      LibQuickJS.JS_SetHostPromiseRejectionTracker(@raw, ->__tsjs_rejection_tracker, opaque)
+      LibQuickJS.JS_SetModuleLoaderFunc2(@raw, ->__tsjs_module_normalize, ->__tsjs_module_load,
+        ->__tsjs_module_check_attributes, opaque)
+    end
+
+    # Sets `#on_unhandled_rejection` from a block.
+    def on_unhandled_rejection(&block : Error ->) : Nil
+      @on_unhandled_rejection = block
     end
 
     # Runs the block with a fresh context and frees the context afterwards,
@@ -183,10 +202,38 @@ module TSJS
     # The error for the interrupt that fired, if any.
     protected def interrupt_error : Error?
       case @interrupt
-      in .timeout?   then TimeoutError.new
-      in .cancelled? then CancelledError.new
-      in .none?      then nil
+      in .timeout?                 then TimeoutError.new
+      in .cancelled?, .discarding? then CancelledError.new
+      in .none?                    then nil
       end
+    end
+
+    # Empties the job queue after a run. There's no API to drop jobs, so they
+    # run with the interrupt forced on: each stops at its first interrupt
+    # poll, host functions refuse to run, and errors are dropped.
+    protected def discard_jobs : Nil
+      @interrupt = Interrupt::Discarding
+      count = 0
+      while LibQuickJS.JS_IsJobPending(@raw)
+        if count >= MAX_DISCARDED_JOBS
+          Log.warn { "gave up discarding promise jobs after #{count}; they stay queued" }
+          break
+        end
+        if LibQuickJS.JS_ExecutePendingJob(@raw, out job_context) < 0
+          LibQuickJS.JS_FreeValue(job_context, LibQuickJS.JS_GetException(job_context))
+        end
+        count += 1
+      end
+    end
+
+    protected def report_unhandled_rejection(error : Error) : Nil
+      if hook = @on_unhandled_rejection
+        hook.call(error)
+      else
+        Log.warn(exception: error) { "unhandled promise rejection: #{error.message}" }
+      end
+    rescue ex
+      Log.error(exception: ex) { "on_unhandled_rejection hook raised" }
     end
   end
 end

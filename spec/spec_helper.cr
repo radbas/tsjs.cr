@@ -18,3 +18,10 @@ def with_context(timeout : Time::Span? = nil, **options, &)
     runtime.with_context(timeout: timeout) { |ctx| yield ctx }
   end
 end
+
+# A module loader over an in-memory file tree.
+def serve(ctx : TSJS::Context, files : Hash(String, String)) : Nil
+  ctx.module_loader = ->(name : String) {
+    files[name]?.try { |code| TSJS::Source.for(name, code) }
+  }
+end

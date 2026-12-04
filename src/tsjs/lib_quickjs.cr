@@ -32,7 +32,7 @@ lib LibQuickJS
 
   type JSRuntime = Void*
   type JSContext = Void*
-  type JSModuleDef = Void*
+  alias JSModuleDef = Void*
 
   alias JSAtom = UInt32
 
