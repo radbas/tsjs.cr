@@ -21369,10 +21369,12 @@ function transformTypeScript(source, filePath) {
       transforms: ["typescript"],
       // QuickJS-ng supports modern syntax: nothing needs lowering.
       disableESTransforms: true,
+      // Imports not marked `type` are kept, even when unused (verbatimModuleSyntax).
+      keepUnusedImports: true,
       filePath
     });
-    const namespace = findValueNamespace(source);
-    if (namespace) return { error: namespace };
+    const error = findNonErasable(source);
+    if (error) return { error };
     return { code: result.code };
   } catch (error) {
     const loc = error && error.loc;
@@ -21385,9 +21387,18 @@ function transformTypeScript(source, filePath) {
     };
   }
 }
-function findValueNamespace(source) {
-  if (!/\b(namespace|module)\b/.test(source)) return null;
+var unsupported = (construct, fix) => `${construct} aren't erasable TypeScript and aren't supported; ${fix}`;
+var ENUM = unsupported("enums", "use an object with `as const`");
+var PARAMETER_PROPERTY = unsupported("parameter properties", "declare the field and assign it in the constructor");
+var IMPORT_ALIAS = unsupported("`import x = \u2026` aliases", "use an ES import");
+var EXPORT_ASSIGNMENT = unsupported("`export =` assignments", "use `export default`");
+var NAMESPACE = unsupported("namespaces with runtime code", "use a module or an object");
+var CANDIDATE = /\benum\b|\bnamespace\b|\bmodule\b|\bconstructor\b|\bimport\s+[^\s='"{*(.]+\s*=|\bexport\s*=/;
+var PARAMETER_MODIFIERS = /* @__PURE__ */ new Set([TokenType._public, TokenType._private, TokenType._protected, TokenType._readonly, TokenType._override]);
+function findNonErasable(source, offset = 0, whole = source) {
+  if (!CANDIDATE.test(source)) return null;
   const { tokens } = parse(source, false, true, false);
+  const at = (token, message) => located(whole, offset + token.start, message);
   const isName = (token, keyword) => token && token.type === TokenType.name && (keyword === void 0 || token.contextualKeyword === keyword);
   const isKeyword = (token, keyword) => token && token.contextualKeyword === keyword;
   const blockEnd = (start) => {
@@ -21402,33 +21413,53 @@ function findValueNamespace(source) {
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
     if (isKeyword(token, ContextualKeyword._declare)) {
-      let j2 = i + 1;
-      while (j2 < tokens.length && tokens[j2].type !== TokenType.semi && tokens[j2].type !== TokenType.braceL) j2++;
-      if (j2 < tokens.length && tokens[j2].type === TokenType.braceL) i = blockEnd(j2);
+      let j = i + 1;
+      while (j < tokens.length && tokens[j].type !== TokenType.semi && tokens[j].type !== TokenType.braceL) j++;
+      if (j < tokens.length && tokens[j].type === TokenType.braceL) i = blockEnd(j);
       continue;
     }
-    const isNamespace = isName(token, ContextualKeyword._namespace) || isName(token, ContextualKeyword._module);
-    if (!isNamespace || !isName(tokens[i + 1])) continue;
-    let j = i + 1;
-    while (j < tokens.length && tokens[j].type !== TokenType.braceL) j++;
-    const end = blockEnd(j);
-    let depth = 0;
-    for (; j < end; j++) {
-      const type = tokens[j].type;
-      if (type === TokenType.braceL || type === TokenType.dollarBraceL) depth++;
-      else if (type === TokenType.braceR) depth--;
-      else if (depth === 1 && type === TokenType._export) {
-        const next2 = tokens[j + 1];
-        const typeOnly = [ContextualKeyword._type, ContextualKeyword._interface, ContextualKeyword._declare, ContextualKeyword._namespace, ContextualKeyword._module].some((keyword) => isKeyword(next2, keyword));
-        if (!typeOnly) return located(
-          source,
-          token.start,
-          "namespaces with values aren't supported (Sucrase removes them); use a module or an object"
-        );
+    if (token.isType) {
+      const isNamespace = isName(token, ContextualKeyword._namespace) || isName(token, ContextualKeyword._module);
+      if (!isNamespace || !isName(tokens[i + 1])) continue;
+      let j = i + 1;
+      while (j < tokens.length && tokens[j].type !== TokenType.braceL) j++;
+      const end = blockEnd(j);
+      if (j < end && end < tokens.length) {
+        const bodyStart = tokens[j].end;
+        const body = source.slice(bodyStart, tokens[end].start);
+        const inner = findNonErasable(body, offset + bodyStart, whole);
+        if (inner) return inner;
+        if (hasRuntimeCode(body)) return at(token, NAMESPACE);
+      }
+      i = end;
+      continue;
+    }
+    if (token.type === TokenType._enum) return at(token, ENUM);
+    if (token.type === TokenType._import && isName(tokens[i + 1]) && tokens[i + 2] && tokens[i + 2].type === TokenType.eq) {
+      return at(token, IMPORT_ALIAS);
+    }
+    if (token.type === TokenType._export && tokens[i + 1] && tokens[i + 1].type === TokenType.eq) {
+      return at(token, EXPORT_ASSIGNMENT);
+    }
+    if (isKeyword(token, ContextualKeyword._constructor) && tokens[i + 1] && tokens[i + 1].type === TokenType.parenL) {
+      let depth = 0;
+      for (let j = i + 1; j < tokens.length; j++) {
+        const type = tokens[j].type;
+        if (type === TokenType.parenL || type === TokenType.braceL || type === TokenType.bracketL || type === TokenType.dollarBraceL) depth++;
+        else if (type === TokenType.parenR || type === TokenType.braceR || type === TokenType.bracketR) {
+          if (--depth === 0) break;
+        } else if (depth === 1 && !tokens[j].isType && PARAMETER_MODIFIERS.has(type)) {
+          const next2 = tokens[j + 1];
+          if (next2 && (next2.type === TokenType.name || PARAMETER_MODIFIERS.has(next2.type))) return at(tokens[j], PARAMETER_PROPERTY);
+        }
       }
     }
   }
   return null;
+}
+function hasRuntimeCode(body) {
+  const { tokens } = parse(body, false, true, false);
+  return tokens.some((token) => !token.isType && token.type !== TokenType.semi && token.type !== TokenType.eof);
 }
 function located(source, offset, message) {
   const before = source.slice(0, offset);

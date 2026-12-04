@@ -10,8 +10,8 @@ require "./tsjs/transformer"
 
 # Runs TypeScript in Crystal.
 #
-# TypeScript is lowered to JavaScript with Sucrase and run in an embedded
-# QuickJS-ng engine, sandboxed and with limits. See README.md.
+# Erasable TypeScript is stripped to JavaScript with Sucrase and run in an
+# embedded QuickJS-ng engine, sandboxed and with limits. See README.md.
 module TSJS
   VERSION = {{ `shards version #{__DIR__}`.chomp.stringify }}
 

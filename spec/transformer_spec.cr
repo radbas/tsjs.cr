@@ -11,11 +11,6 @@ describe "TSJS.transform" do
   end
 
   describe "supported syntax" do
-    it "supports enums" do
-      run_ts("enum Color { Red = 41, Green }\nconst enum Flag { A = 1 }\n[Color.Red + 1, Color[42], Flag.A];")
-        .should eq(JSON.parse(%([42, "Green", 1])))
-    end
-
     it "supports type-only and ambient namespaces" do
       run_ts(<<-TS).should eq(3)
         namespace Shapes { export type Size = number; export interface Box { size: Size } }
@@ -26,25 +21,32 @@ describe "TSJS.transform" do
         TS
     end
 
-    # Sucrase removes every namespace block; one with values would vanish
-    # silently and fail at runtime, so tsjs rejects it.
-    it "rejects namespaces with values" do
-      error = expect_raises(TSJS::SyntaxError, /namespaces with values aren't supported/) do
-        TSJS.transform("const a = 1;\nexport namespace Geo { export const pi = 3 }\n", "geo.ts")
-      end
-      error.line.should eq(2)
-      error.column.should eq(8)
-      expect_raises(TSJS::SyntaxError, /namespaces with values/) do
-        TSJS.transform("namespace A { export namespace B { export function f() {} } }", "nested.ts")
-      end
-      expect_raises(TSJS::SyntaxError, /namespaces with values/) do
-        TSJS.transform("module M { export enum E { A } }", "module.ts")
-      end
+    it "allows ambient declarations" do
+      TSJS.transform(<<-TS, "ambient.ts").strip.should eq("export const x = 1;")
+        declare enum Color { Red }
+        declare const enum Flag { A = 1 }
+        declare namespace Env { const debug: boolean; enum E { A } }
+        declare module "virtual" { const y: number; export = y }
+        declare global { var g: number }
+        export const x = 1;
+        TS
     end
 
-    it "supports parameter properties" do
-      run_ts("class P { constructor(private readonly x: number, public y = 2) {} sum() { return this.x + this.y } }\nnew P(40).sum();")
-        .should eq(42)
+    it "supports modern type syntax" do
+      run_ts(<<-TS).should eq(JSON.parse(%(["a", 2, true])))
+        function first<const T extends readonly unknown[]>(xs: T): T[0] { return xs[0]; }
+        function pick<T>(a: T, b: NoInfer<T>): T { return b ?? a; }
+        interface Box<in out T> { value: T }
+        type Head<T> = T extends [infer H extends string, ...unknown[]] ? H : never;
+        const box: Box<number> = { value: 2 };
+        const MapOfNumbers = Map<string, number>;
+        let disposed = false;
+        {
+          using r = { [Symbol.dispose]() { disposed = true; } };
+        }
+        const h: Head<["a"]> = first(["a", 1] as const);
+        [h, pick(1, box.value), disposed && new MapOfNumbers() instanceof Map];
+        TS
     end
 
     it "supports satisfies, as, non-null and generics" do
@@ -81,6 +83,89 @@ describe "TSJS.transform" do
           "types.ts" => %(export type Value = number;\nexport type Other = Value;\nexport const real = 7;),
         })
         ctx.call(ctx.import("main.ts"), "default").should eq(7)
+      end
+    end
+  end
+
+  # tsjs accepts erasable TypeScript only (erasableSyntaxOnly): Sucrase would
+  # generate code for these, or remove a namespace with values.
+  describe "non-erasable syntax" do
+    it "rejects enums" do
+      error = expect_raises(TSJS::SyntaxError, /enums aren't erasable TypeScript and aren't supported/) do
+        TSJS.transform("const a = 1;\nexport enum Color { Red }\n", "enum.ts")
+      end
+      error.line.should eq(2)
+      error.column.should eq(8)
+      expect_raises(TSJS::SyntaxError, /enums aren't erasable/) { TSJS.transform("const enum Flag { A = 1 }", "const_enum.ts") }
+    end
+
+    it "rejects parameter properties" do
+      error = expect_raises(TSJS::SyntaxError, /parameter properties aren't erasable/) do
+        TSJS.transform("class P {\n  constructor(readonly x: number, private y = 2) {}\n}\n", "props.ts")
+      end
+      error.line.should eq(2)
+      error.column.should eq(15)
+      expect_raises(TSJS::SyntaxError, /parameter properties/) { TSJS.transform("class Q extends P { constructor(override y = 1) { super() } }", "o.ts") }
+    end
+
+    it "allows modifiers outside parameter properties" do
+      run_ts(<<-TS).should eq(3)
+        class P { private readonly x: number; constructor(y: { readonly v: number }, readonly_: number) { this.x = 1 + y.v + readonly_; } get value() { return this.x } }
+        const o = { constructor(readonly: number) { return readonly } };
+        new P({ v: 1 }, o.constructor(1)).value;
+        TS
+    end
+
+    it "rejects namespaces with runtime code" do
+      error = expect_raises(TSJS::SyntaxError, /namespaces with runtime code aren't erasable/) do
+        TSJS.transform("const a = 1;\nexport namespace Geo { export const pi = 3 }\n", "geo.ts")
+      end
+      error.line.should eq(2)
+      error.column.should eq(8)
+      expect_raises(TSJS::SyntaxError, /namespaces with runtime code/) do
+        TSJS.transform("namespace N { const hidden = 1 }", "unexported.ts")
+      end
+      expect_raises(TSJS::SyntaxError, /namespaces with runtime code/) do
+        TSJS.transform("namespace A { export namespace B { export function f() {} } }", "nested.ts")
+      end
+      expect_raises(TSJS::SyntaxError, /enums aren't erasable/) do
+        TSJS.transform("module M { export enum E { A } }", "module.ts")
+      end
+    end
+
+    it "rejects import aliases and export assignments" do
+      {
+        "import fs = require(\"fs\");" => /`import x = …` aliases aren't erasable/,
+        "import A = N.B;"              => /`import x = …` aliases/,
+        "export import A = N.B;"       => /`import x = …` aliases/,
+        "const x = 1;\nexport = x;"    => /`export =` assignments aren't erasable/,
+      }.each do |source, message|
+        expect_raises(TSJS::SyntaxError, message) { TSJS.transform(source, "alias.ts") }
+      end
+      TSJS.transform(%(import type X = require("x");\nexport const y = 1;), "type_alias.ts").should contain("export const y = 1;")
+    end
+  end
+
+  describe "imports" do
+    it "keeps imports that aren't marked type, even unused" do
+      with_context do |ctx|
+        serve(ctx, {
+          "main.ts"  => %(import "./side.ts";\nimport unused from "./value.ts";\nimport { type T } from "./types.ts";\nexport default (): number => globalThis.__loaded;),
+          "side.ts"  => "globalThis.__loaded = (globalThis.__loaded ?? 0) + 1;",
+          "value.ts" => "globalThis.__loaded = (globalThis.__loaded ?? 0) + 10;\nexport default 1;",
+          "types.ts" => "globalThis.__loaded = (globalThis.__loaded ?? 0) + 100;\nexport type T = number;",
+        })
+        ctx.call(ctx.import("main.ts"), "default").should eq(111)
+      end
+    end
+
+    it "fails to link a type imported without type" do
+      with_context do |ctx|
+        serve(ctx, {
+          "main.ts"  => %(import { T } from "./types.ts";\nconst x: T = 1;\nexport default x;),
+          "types.ts" => "export type T = number;",
+        })
+        expect_raises(TSJS::ScriptError, /Could not find export 'T' in module 'types.ts'/) { ctx.import("main.ts") }
       end
     end
   end
@@ -185,7 +270,7 @@ end
 # The cases of libtsjs's tests/test_runtime.c, ported.
 describe "libtsjs test_runtime.c" do
   it "inline_eval" do
-    run_ts("enum Color { Red = 41 }\nColor.Red + 1;\n").should eq(42)
+    run_ts("const Color = { Red: 41 } as const;\nColor.Red + 1;\n").should eq(42)
   end
 
   it "persistent_set / persistent_get (within one context)" do
@@ -216,7 +301,7 @@ describe "libtsjs test_runtime.c" do
         "module.ts" => <<-TS,
           import type { Value } from './types';
           type Hidden = Value;
-          enum ModuleValue { Current = 21 }
+          const ModuleValue = { Current: 21 } as const;
           const current: Value = ModuleValue.Current;
           export default current;
           TS
@@ -231,7 +316,7 @@ describe "libtsjs test_runtime.c" do
   end
 
   it "reused_transform_context" do
-    run_ts("enum Again { Value = 42 }\nAgain.Value;\n", "second.ts").should eq(42)
+    run_ts("const Again = { Value: 42 } as const;\nAgain.Value;\n", "second.ts").should eq(42)
   end
 
   it "parse_error" do

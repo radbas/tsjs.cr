@@ -1,6 +1,6 @@
 # tsjs.cr
 
-Runs TypeScript in Crystal. TypeScript is lowered to JavaScript with
+Runs TypeScript in Crystal. Erasable TypeScript is stripped to JavaScript with
 [Sucrase](https://github.com/alangpierce/sucrase) and run in an embedded
 [QuickJS-ng](https://github.com/quickjs-ng/quickjs) engine, sandboxed and with
 limits: memory, stack, and a time budget per run. The bundled versions are in
@@ -109,7 +109,7 @@ Module names are POSIX-style paths below a virtual root. The resolver
   attribute is `with { type: "json" }`. A module's identity includes its
   attributes: importing the same file with and without them yields two
   separate instances.
-- TypeScript modules are transformed with Sucrase; the results of the last
+- TypeScript modules are stripped with Sucrase; the results of the last
   256 sources are cached. Modules are cached per context, so a new run always
   sees changed sources.
 
@@ -141,11 +141,24 @@ js = TSJS.check(source, filename: "flows/notify.ts")     # transform + compile, 
 imports aren't resolved. Use it on save. Sucrase keeps line numbers, so stack
 traces point at the TypeScript lines.
 
-There is no type checking: editors do that with `.d.ts` files. Sucrase
-supports enums, parameter properties, `satisfies`, generics, type-only imports
-and the like, but it removes every `namespace` block: namespaces that only hold
-types work, while namespaces with values raise a `SyntaxError` instead of
-vanishing. JSX and CommonJS aren't supported.
+There is no type checking: editors do that with `.d.ts` files. Only erasable
+TypeScript is accepted, the same as TypeScript's `erasableSyntaxOnly` with
+`verbatimModuleSyntax` and Node's type stripping: types are removed and no
+code is generated. These raise a `SyntaxError` with their location:
+
+- `enum` and `const enum` (use an object with `as const`)
+- parameter properties, `constructor(private x: number)`
+- namespaces with runtime code; namespaces that only hold types are fine
+- `import x = require(…)`, `import x = N.y` and `export =`
+
+Ambient declarations (`declare enum`, `declare namespace`, `declare module`)
+are types and are allowed. Imports are kept as written: an import is removed
+only when it is marked `type` (`import type { T }`, `import { type T }`), so
+importing a type without `type` fails when the module is linked (a
+`ScriptError`: "Could not find export"). Set
+`"erasableSyntaxOnly": true` and `"verbatimModuleSyntax": true` in the editor's
+`tsconfig.json` to see these errors while writing. JSX and CommonJS aren't
+supported.
 
 Transforms run in their own QuickJS runtime, apart from user limits. A pool
 guarded by a channel serves `TSJS.transform`/`check`; its size is

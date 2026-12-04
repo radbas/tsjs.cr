@@ -157,7 +157,7 @@ results << Soak.run("stack overflow", iterations.call(5_000)) do
 end
 
 results << Soak.run("transform (uncached)", iterations.call(20_000)) do
-  TSJS.transform("enum E { A = #{Random.rand(1000)} }\nexport const x: number = E.A;", "t.ts")
+  TSJS.transform("const E = { A: #{Random.rand(1000)} } as const;\nnamespace T { export type X = number }\nexport const x: T.X = E.A;", "t.ts")
 end
 
 results << Soak.run("check + syntax errors", iterations.call(10_000)) do

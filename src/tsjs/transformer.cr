@@ -1,7 +1,7 @@
 module TSJS
-  # Lowers TypeScript to JavaScript with Sucrase, running in its own QuickJS
-  # runtime: user memory and time budgets stay clean, and transforms can run
-  # while a user script runs.
+  # Strips the types from erasable TypeScript with Sucrase, running in its
+  # own QuickJS runtime: user memory and time budgets stay clean, and
+  # transforms can run while a user script runs.
   #
   # Not thread-safe; `TSJS.transform` and `TSJS.check` share a pool.
   class Transformer
@@ -34,8 +34,10 @@ module TSJS
     # Transforms TypeScript to JavaScript. Line numbers are kept, so stack
     # traces of the result point at the TypeScript lines.
     #
-    # Raises `SyntaxError` (with 1-based line and column) for invalid
-    # TypeScript, `UnsupportedError` for `.tsx`, `.jsx`, `.cts` and `.cjs`.
+    # Raises `SyntaxError` (with 1-based line and column) for invalid or
+    # non-erasable TypeScript (enums, parameter properties, namespaces with
+    # runtime code, `import x =`, `export =`), `UnsupportedError` for `.tsx`,
+    # `.jsx`, `.cts` and `.cjs`.
     def transform(source : String, filename : String = "<input>.ts") : String
       check_supported(filename)
       LibQuickJS.JS_UpdateStackTop(@runtime.raw)
