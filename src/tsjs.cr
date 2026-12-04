@@ -1,7 +1,7 @@
 require "./tsjs/lib_quickjs"
 require "./tsjs/lib_quickjs/value"
 require "./tsjs/errors"
-require "./tsjs/value"
+require "./tsjs/json_reader"
 require "./tsjs/runtime"
 require "./tsjs/module_loader"
 require "./tsjs/context"
@@ -13,9 +13,9 @@ require "./tsjs/transformer"
 # TypeScript is lowered to JavaScript with Sucrase and run in an embedded
 # QuickJS-ng engine, sandboxed and with limits. See README.md.
 module TSJS
-  VERSION = "0.1.0"
+  VERSION = {{ `shards version #{__DIR__}`.chomp.stringify }}
 
-  # Version of the linked QuickJS-ng engine, e.g. `"0.15.1"`.
+  # Version of the linked QuickJS-ng engine, e.g. `"0.18.0"`.
   def self.quickjs_version : String
     String.new(LibQuickJS.JS_GetVersion)
   end

@@ -5,7 +5,8 @@ module TSJS
   #
   # Not thread-safe; `TSJS.transform` and `TSJS.check` share a pool.
   class Transformer
-    SUCRASE_VERSION = "3.35.1"
+    # Version of the bundled Sucrase, from vendor/sucrase/PACKAGES.
+    SUCRASE_VERSION = {{ read_file("#{__DIR__}/../../vendor/sucrase/PACKAGES").lines.select(&.starts_with?("sucrase "))[0].split(" ")[1] }}
 
     # The Sucrase bundle (tools/sucrase, `make sucrase`).
     BUNDLE = {{ read_file("#{__DIR__}/sucrase/bundle.js") }}
@@ -14,8 +15,6 @@ module TSJS
     # against runaway memory.
     MEMORY_LIMIT = 512_i64 * 1024 * 1024
     STACK_SIZE   = 2_i64 * 1024 * 1024
-
-    UNSUPPORTED_EXTENSIONS = {".tsx", ".jsx", ".cts", ".cjs"}
 
     @closed = false
 
@@ -71,7 +70,7 @@ module TSJS
 
     private def check_supported(filename : String) : Nil
       ext = File.extname(filename)
-      if UNSUPPORTED_EXTENSIONS.includes?(ext)
+      if ModuleLoader::UNSUPPORTED_EXTENSIONS.includes?(ext)
         raise UnsupportedError.new("unsupported source type #{ext} (JSX and CommonJS aren't supported): #{filename}")
       end
     end

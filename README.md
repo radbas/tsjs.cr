@@ -1,9 +1,11 @@
 # tsjs.cr
 
 Runs TypeScript in Crystal. TypeScript is lowered to JavaScript with
-[Sucrase](https://github.com/alangpierce/sucrase) 3.35.1 and run in an embedded
-[QuickJS-ng](https://github.com/quickjs-ng/quickjs) 0.15.1 engine, sandboxed
-and with limits: memory, stack, and a time budget per run.
+[Sucrase](https://github.com/alangpierce/sucrase) and run in an embedded
+[QuickJS-ng](https://github.com/quickjs-ng/quickjs) engine, sandboxed and with
+limits: memory, stack, and a time budget per run. The bundled versions are in
+`vendor/quickjs/VERSION` and `vendor/sucrase/PACKAGES`, and at runtime in
+`TSJS.quickjs_version` and `TSJS::Transformer::SUCRASE_VERSION`.
 
 Scripts see only standard JavaScript plus the host functions you define. There
 is no `fs`, `process`, `fetch` or `setTimeout`, and nothing is read from disk:
@@ -104,7 +106,9 @@ Module names are POSIX-style paths below a virtual root. The resolver
 - Absolute paths, URLs and scheme specifiers (`qjs:std`, `node:fs`) are
   rejected, and so are `.tsx`, `.jsx`, `.cts` and `.cjs`.
 - JSON modules export the parsed value as default. The only accepted import
-  attribute is `with { type: "json" }`.
+  attribute is `with { type: "json" }`. A module's identity includes its
+  attributes: importing the same file with and without them yields two
+  separate instances.
 - TypeScript modules are transformed with Sucrase; the results of the last
   256 sources are cached. Modules are cached per context, so a new run always
   sees changed sources.
@@ -158,7 +162,7 @@ Every public method raises a subclass of `TSJS::Error`:
 | `TSJS::ScriptError`           | an uncaught JS exception; `#name`, `#js_message`, `#stack` |
 | `TSJS::TimeoutError`          | the time budget was exceeded |
 | `TSJS::CancelledError`        | `Runtime#cancel` stopped the run |
-| `TSJS::MemoryError`           | the memory limit was hit |
+| `TSJS::MemoryError`           | the memory limit was hit (scripts can't catch it) |
 | `TSJS::StackOverflowError`    | the stack limit was hit (scripts can catch it as a `RangeError`) |
 | `TSJS::UnsettledPromiseError` | a promise stays pending and no jobs are left |
 | `TSJS::ModuleNotFoundError`   | the resolver returned `nil`, or the specifier isn't allowed; `#specifier` |
@@ -207,13 +211,15 @@ Specs link the engine built with assertions on: `JS_FreeRuntime` then asserts
 that no JavaScript objects are left, so a reference leak fails the run.
 
 **Updating QuickJS-ng:** `tools/update-quickjs.sh v0.x.y`, diff `quickjs.h`
-against the previous version, re-port the inline helpers in
+against the previous version, re-check the bindings in
+`src/tsjs/lib_quickjs.cr` and the inline helpers in
 `src/tsjs/lib_quickjs/value.cr`, run `make check`. Bump deliberately.
 
-**Updating Sucrase:** bump the version in `tools/sucrase/package.json` and in
-`TSJS::Transformer::SUCRASE_VERSION` and the bundle banner, then
-`make sucrase` and `make check`. Commit the regenerated bundle, the lock file
-and `vendor/sucrase/` (licences of the bundled packages).
+**Updating Sucrase:** bump the version in `tools/sucrase/package.json`, then
+`make sucrase` and `make check`. The bundle banner and
+`TSJS::Transformer::SUCRASE_VERSION` follow the installed package. Commit the
+regenerated bundle, the lock file and `vendor/sucrase/` (licences and versions
+of the bundled packages).
 
 ## Licence
 

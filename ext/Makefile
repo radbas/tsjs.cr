@@ -53,4 +53,4 @@ build/debug/%.o: $(VENDOR)/%.c $(HEADERS) Makefile
 	$(CC) $(CFLAGS_BASE) $(OPT_debug) $(CFLAGS) -c $< -o $@
 
 clean:
-	rm -rf build libquickjs.a libquickjs-debug.a libquickjs.mode
+	rm -rf build libquickjs.a libquickjs-debug.a
