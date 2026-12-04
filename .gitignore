@@ -9,3 +9,4 @@ shard.lock
 /ext/libquickjs.a
 /ext/libquickjs-debug.a
 /tools/sucrase/node_modules/
+/tools/sucrase/meta.json

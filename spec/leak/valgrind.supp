@@ -1,0 +1,32 @@
+# Valgrind suppressions for `make valgrind`: noise from the Crystal runtime,
+# not from tsjs or QuickJS-ng.
+
+# Boehm GC scans stacks and heap conservatively, reading uninitialised words.
+{
+   boehm-gc-cond
+   Memcheck:Cond
+   ...
+   fun:GC_*
+}
+{
+   boehm-gc-value8
+   Memcheck:Value8
+   ...
+   fun:GC_*
+}
+{
+   boehm-gc-addr8
+   Memcheck:Addr8
+   ...
+   fun:GC_*
+}
+
+# Crystal's crash handler allocates its alternate signal stack once and never
+# frees it.
+{
+   crystal-segfault-handler-stack
+   Memcheck:Leak
+   match-leak-kinds: definite
+   fun:malloc
+   fun:setup_segfault_handler
+}

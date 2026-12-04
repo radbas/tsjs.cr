@@ -21,6 +21,7 @@ jobs:
       - uses: crystal-lang/install-crystal@v1
         with:
           crystal: ${{ matrix.crystal }}
+      - run: sudo apt-get update && sudo apt-get install -y valgrind
       - run: make deps
       - run: make format-check
       - run: make lint
@@ -30,6 +31,8 @@ jobs:
           make ext
           crystal build --static -o bin/version tools/version.cr
           test "$(bin/version)" = "$(cat vendor/quickjs/VERSION)"
+      - run: make leakcheck SOAK_SCALE=0.2
+      - run: make valgrind
 
   musl:
     name: musl ${{ matrix.arch }} (Alpine)

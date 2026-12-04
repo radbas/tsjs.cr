@@ -1,5 +1,3 @@
-require "digest/sha256"
-
 module TSJS
   # Lowers TypeScript to JavaScript with Sucrase, running in its own QuickJS
   # runtime: user memory and time budgets stay clean, and transforms can run
@@ -104,7 +102,12 @@ module TSJS
     end
   end
 
-  # Transformed code by SHA-256 of the TypeScript source. Internal.
+  # Transformed code by TypeScript source, least recently used first.
+  # Internal.
+  #
+  # Keyed by the source itself rather than a digest: no collisions, and no
+  # OpenSSL dependency (Crystal's SHA-256 links libcrypto, which a static
+  # build would then need).
   class TransformCache
     def initialize(@capacity : Int32)
       @entries = {} of String => String
@@ -112,7 +115,7 @@ module TSJS
     end
 
     def fetch(source : String, & : -> String) : String
-      key = Digest::SHA256.hexdigest(source)
+      key = source
       @mutex.synchronize do
         if code = @entries.delete(key)
           # Re-insert: Hash keeps insertion order, so the first key is the
@@ -161,7 +164,7 @@ module TSJS
     with_transformer(&.check(source, filename))
   end
 
-  # The module loader's transform: cached by SHA-256 of the source.
+  # The module loader's transform: cached by source.
   #
   # :nodoc:
   def self.transform_cached(source : String, filename : String) : String

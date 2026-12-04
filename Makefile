@@ -50,10 +50,11 @@ bin/soak: ext $(SOURCES) spec/leak/soak.cr
 leakcheck: bin/soak
 	SOAK_SCALE=$(SOAK_SCALE) bin/soak
 
-# Boehm GC produces "possibly lost" noise; only definite leaks matter.
+# Boehm GC produces "possibly lost" noise; only definite leaks matter. The
+# suppressions cover GC scanning and Crystal's crash handler.
 valgrind: bin/soak
-	SOAK_SCALE=0.01 valgrind --leak-check=full --show-leak-kinds=definite --errors-for-leak-kinds=definite \
-		--error-exitcode=1 bin/soak
+	SOAK_SCALE=0.01 SOAK_CHECK_RSS=0 valgrind --leak-check=full --show-leak-kinds=definite --errors-for-leak-kinds=definite \
+		--suppressions=spec/leak/valgrind.supp --error-exitcode=1 bin/soak
 
 # Regenerates src/tsjs/sucrase/bundle.js (the only target that needs Node).
 sucrase:
