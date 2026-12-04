@@ -1,6 +1,6 @@
 require "./spec_helper"
 
-describe TSJS::Runtime do
+describe Radbas::TSJS::Runtime do
   it "runs a context and returns the block's value" do
     with_runtime do |runtime|
       runtime.with_context(&.eval("6 * 7")).should eq(42)
@@ -39,7 +39,7 @@ describe TSJS::Runtime do
     with_runtime do |runtime|
       runtime.with_context do
         runtime.busy?.should be_true
-        expect_raises(TSJS::BusyError, /already running/) do
+        expect_raises(Radbas::TSJS::BusyError, /already running/) do
           runtime.with_context { }
         end
       end
@@ -50,19 +50,19 @@ describe TSJS::Runtime do
   it "rejects a context used after its block" do
     with_runtime do |runtime|
       leaked = runtime.with_context { |ctx| ctx }
-      expect_raises(TSJS::BusyError, /freed/) { leaked.eval("1") }
+      expect_raises(Radbas::TSJS::BusyError, /freed/) { leaked.eval("1") }
     end
   end
 
   it "can't be closed while running and can't run when closed" do
-    runtime = TSJS::Runtime.new
+    runtime = Radbas::TSJS::Runtime.new
     runtime.with_context do
-      expect_raises(TSJS::BusyError) { runtime.close }
+      expect_raises(Radbas::TSJS::BusyError) { runtime.close }
     end
     runtime.close
     runtime.closed?.should be_true
     runtime.close # idempotent
-    expect_raises(TSJS::BusyError, /closed/) { runtime.with_context { } }
+    expect_raises(Radbas::TSJS::BusyError, /closed/) { runtime.with_context { } }
   end
 
   it "reports memory usage" do
@@ -74,7 +74,7 @@ describe TSJS::Runtime do
   end
 
   it "validates its limits" do
-    expect_raises(ArgumentError) { TSJS::Runtime.new(memory_limit: -1) }
-    expect_raises(ArgumentError) { TSJS::Runtime.new(stack_size: -1) }
+    expect_raises(ArgumentError) { Radbas::TSJS::Runtime.new(memory_limit: -1) }
+    expect_raises(ArgumentError) { Radbas::TSJS::Runtime.new(stack_size: -1) }
   end
 end

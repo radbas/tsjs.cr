@@ -3,7 +3,7 @@ SHARDS  ?= shards
 NPM     ?= npm
 SOAK_SCALE ?= 1
 
-SOURCES := $(shell find src -name '*.cr') src/tsjs/sucrase/bundle.js
+SOURCES := $(shell find src -name '*.cr') src/radbas-tsjs/sucrase/bundle.js
 
 .PHONY: all check deps ext ext-debug spec lint format format-check leakcheck valgrind sucrase bench clean
 
@@ -55,7 +55,7 @@ valgrind: bin/soak
 	SOAK_SCALE=0.01 SOAK_CHECK_RSS=0 valgrind --leak-check=full --show-leak-kinds=definite --errors-for-leak-kinds=definite \
 		--suppressions=spec/leak/valgrind.supp --error-exitcode=1 bin/soak
 
-# Regenerates src/tsjs/sucrase/bundle.js (the only target that needs Node).
+# Regenerates src/radbas-tsjs/sucrase/bundle.js (the only target that needs Node).
 sucrase:
 	cd tools/sucrase && $(NPM) ci --no-audit --no-fund && $(NPM) run --silent bundle
 

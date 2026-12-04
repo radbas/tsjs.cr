@@ -5,7 +5,7 @@ Runs TypeScript in Crystal. Erasable TypeScript is stripped to JavaScript with
 [QuickJS-ng](https://github.com/quickjs-ng/quickjs) engine, sandboxed and with
 limits: memory, stack, and a time budget per run. The bundled versions are in
 `vendor/quickjs/VERSION` and `vendor/sucrase/PACKAGES`, and at runtime in
-`TSJS.quickjs_version` and `TSJS::Transformer::SUCRASE_VERSION`.
+`Radbas::TSJS.quickjs_version` and `Radbas::TSJS::Transformer::SUCRASE_VERSION`.
 
 Scripts see only standard JavaScript plus the host functions you define. There
 is no `fs`, `process`, `fetch` or `setTimeout`, and nothing is read from disk:
@@ -15,13 +15,14 @@ modules come from a resolver callback.
 
 ```yaml
 dependencies:
-  tsjs:
+  radbas-tsjs:
     github: radbas/tsjs.cr
+    version: ~> 0.1
 ```
 
 `shards install` compiles the vendored engine (`make -C ext` as postinstall),
 which needs only `cc` and `ar`. If `ext/libquickjs.a` is missing, the build
-stops with a message telling you to run `make -C lib/tsjs/ext`.
+stops with a message telling you to run `make -C lib/radbas-tsjs/ext`.
 
 Requires Crystal >= 1.22. Linux and macOS-style toolchains with glibc or musl,
 x86_64 and aarch64. Static builds work (`crystal build --static`, e.g. on
@@ -30,14 +31,14 @@ Alpine).
 ## Usage
 
 ```crystal
-require "tsjs"
+require "radbas-tsjs"
 
 # Long-lived, one per worker fiber. Not thread-safe, not shareable between fibers.
-runtime = TSJS::Runtime.new(memory_limit: 64 * 1024 * 1024, stack_size: 1024 * 1024)
+runtime = Radbas::TSJS::Runtime.new(memory_limit: 64 * 1024 * 1024, stack_size: 1024 * 1024)
 
 result = runtime.with_context(timeout: 5.seconds) do |ctx|
-  ctx.module_loader = ->(name : String) : TSJS::Source? {
-    store.find(name).try { |s| TSJS::Source.new(s.code, :typescript) }
+  ctx.module_loader = ->(name : String) : Radbas::TSJS::Source? {
+    store.find(name).try { |s| Radbas::TSJS::Source.new(s.code, :typescript) }
   }
 
   ctx.define_function("__host_log") do |args| # Array(JSON::Any) -> anything to_json-able
@@ -66,7 +67,7 @@ runtime.close
   (`CancelledError`), e.g. when a job lease is lost.
 - `runtime.on_unhandled_rejection { |error| … }`: promise rejections that no
   handler caught by the end of a run. They don't fail the run; without a hook
-  they are logged as warnings (`Log` source `tsjs`).
+  they are logged as warnings (`Log` source `radbas.tsjs`).
 - `runtime.memory_usage`, `runtime.gc`, `runtime.close`. Recycle a runtime after
   N runs or above a memory threshold if you like. A runtime that is never
   closed leaks its engine memory (a finalizer only warns).
@@ -77,7 +78,7 @@ runtime.close
   value as `JSON::Any`. A promise completion value is awaited.
 - `ctx.eval(code, filename, module: true)` runs an ES module (imports relative to
   *filename*, top-level `await`); returns `nil`.
-- `ctx.import(name)` returns a `TSJS::Module`. *name* is relative to the module
+- `ctx.import(name)` returns a `Radbas::TSJS::Module`. *name* is relative to the module
   root (`flows/notify.ts`) or an allowed bare specifier.
 - `ctx.call(mod, export, args)` and `ctx.call(global_function, args)` call a
   function with JSON arguments (anything with `to_json`) and return the result
@@ -93,10 +94,10 @@ Jobs still queued when the context ends are discarded and never run.
 ### Modules
 
 Module names are POSIX-style paths below a virtual root. The resolver
-(`ctx.module_loader`) gets a name and returns a `TSJS::Source` or `nil`:
+(`ctx.module_loader`) gets a name and returns a `Radbas::TSJS::Source` or `nil`:
 
-- `TSJS::Source.new(code, :typescript | :javascript | :json)`. The kind alone
-  decides how a module is treated; its name doesn't. `TSJS::Source.for(name,
+- `Radbas::TSJS::Source.new(code, :typescript | :javascript | :json)`. The kind alone
+  decides how a module is treated; its name doesn't. `Radbas::TSJS::Source.for(name,
   code)` picks the kind from `.ts`/`.mts`, `.js`/`.mjs` or `.json` and raises
   `ArgumentError` for any other name.
 - `./x` and `../x` resolve against the importing module; `..` above the root is
@@ -136,11 +137,11 @@ prelude module (e.g. `import { http } from "radbas"`).
 ### Transforming and checking
 
 ```crystal
-js = TSJS.transform(source, filename: "flows/notify.ts") # raises TSJS::SyntaxError
-js = TSJS.check(source, filename: "flows/notify.ts")     # transform + compile, no run
+js = Radbas::TSJS.transform(source, filename: "flows/notify.ts") # raises Radbas::TSJS::SyntaxError
+js = Radbas::TSJS.check(source, filename: "flows/notify.ts")     # transform + compile, no run
 ```
 
-`TSJS.check` also catches JavaScript syntax errors that Sucrase lets through;
+`Radbas::TSJS.check` also catches JavaScript syntax errors that Sucrase lets through;
 imports aren't resolved. Use it on save. Sucrase keeps line numbers, so stack
 traces point at the TypeScript lines.
 
@@ -164,26 +165,26 @@ importing a type without `type` fails when the module is linked (a
 supported.
 
 Transforms run in their own QuickJS runtime, apart from user limits. A pool
-guarded by a channel serves `TSJS.transform`/`check`; its size is
-`TSJS.transformer_pool_size` (default 1, set before the first transform). Each
+guarded by a channel serves `Radbas::TSJS.transform`/`check`; its size is
+`Radbas::TSJS.transformer_pool_size` (default 1, set before the first transform). Each
 transformer compiles the bundle once (about 25 ms).
 
 ### Errors
 
-Every public method raises a subclass of `TSJS::Error`:
+Every public method raises a subclass of `Radbas::TSJS::Error`:
 
 | Error                         | When |
 | ----------------------------- | ---- |
-| `TSJS::SyntaxError`           | transform or compile failed; `#filename`, `#line`, `#column` (1-based) |
-| `TSJS::ScriptError`           | an uncaught JS exception; `#name`, `#js_message`, `#stack` |
-| `TSJS::TimeoutError`          | the time budget was exceeded |
-| `TSJS::CancelledError`        | `Runtime#cancel` stopped the run |
-| `TSJS::MemoryError`           | the memory limit was hit (scripts can't catch it) |
-| `TSJS::StackOverflowError`    | the stack limit was hit (scripts can catch it as a `RangeError`) |
-| `TSJS::UnsettledPromiseError` | a promise stays pending and no jobs are left |
-| `TSJS::ModuleNotFoundError`   | the resolver returned `nil`, or the specifier isn't allowed; `#specifier` |
-| `TSJS::ConversionError`       | a value isn't JSON-representable |
-| `TSJS::BusyError`             | the runtime is already running a context, or is closed |
+| `Radbas::TSJS::SyntaxError`           | transform or compile failed; `#filename`, `#line`, `#column` (1-based) |
+| `Radbas::TSJS::ScriptError`           | an uncaught JS exception; `#name`, `#js_message`, `#stack` |
+| `Radbas::TSJS::TimeoutError`          | the time budget was exceeded |
+| `Radbas::TSJS::CancelledError`        | `Runtime#cancel` stopped the run |
+| `Radbas::TSJS::MemoryError`           | the memory limit was hit (scripts can't catch it) |
+| `Radbas::TSJS::StackOverflowError`    | the stack limit was hit (scripts can catch it as a `RangeError`) |
+| `Radbas::TSJS::UnsettledPromiseError` | a promise stays pending and no jobs are left |
+| `Radbas::TSJS::ModuleNotFoundError`   | the resolver returned `nil`, or the specifier isn't allowed; `#specifier` |
+| `Radbas::TSJS::ConversionError`       | a value isn't JSON-representable |
+| `Radbas::TSJS::BusyError`             | the runtime is already running a context, or is closed |
 
 Once a run timed out or was cancelled, every further call in that block raises
 the same error.
@@ -219,7 +220,7 @@ make spec          # specs against ext/libquickjs-debug.a (-Dtsjs_debug)
 make leakcheck     # RSS soak test (release build); SOAK_SCALE=0.1 for a quick run
 make valgrind      # the soak test under valgrind, definite leaks only
 make bench         # benchmarks
-make sucrase       # rebuild src/tsjs/sucrase/bundle.js (needs Node)
+make sucrase       # rebuild src/radbas-tsjs/sucrase/bundle.js (needs Node)
 ```
 
 Specs link the engine built with assertions on: `JS_FreeRuntime` then asserts
@@ -227,12 +228,12 @@ that no JavaScript objects are left, so a reference leak fails the run.
 
 **Updating QuickJS-ng:** `tools/update-quickjs.sh v0.x.y`, diff `quickjs.h`
 against the previous version, re-check the bindings in
-`src/tsjs/lib_quickjs.cr` and the inline helpers in
-`src/tsjs/lib_quickjs/value.cr`, run `make check`. Bump deliberately.
+`src/radbas-tsjs/lib_quickjs.cr` and the inline helpers in
+`src/radbas-tsjs/lib_quickjs/value.cr`, run `make check`. Bump deliberately.
 
 **Updating Sucrase:** bump the version in `tools/sucrase/package.json`, then
 `make sucrase` and `make check`. The bundle banner and
-`TSJS::Transformer::SUCRASE_VERSION` follow the installed package. Commit the
+`Radbas::TSJS::Transformer::SUCRASE_VERSION` follow the installed package. Commit the
 regenerated bundle, the lock file and `vendor/sucrase/` (licences and versions
 of the bundled packages).
 

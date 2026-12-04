@@ -1,6 +1,6 @@
 require "log"
 
-module TSJS
+module Radbas::TSJS
   # One QuickJS `JSContext`: a fresh global scope and module cache per run.
   #
   # Contexts only exist inside `Runtime#with_context`, which frees them when
@@ -52,7 +52,7 @@ module TSJS
     # :nodoc:
     def self.from(raw : LibQuickJS::JSContext) : Context
       opaque = LibQuickJS.JS_GetContextOpaque(raw)
-      raise Error.new("context has no TSJS::Context") if opaque.null?
+      raise Error.new("context has no Radbas::TSJS::Context") if opaque.null?
       Box(Context).unbox(opaque)
     end
 
@@ -349,7 +349,7 @@ module TSJS
       in .javascript?
         source.code
       in .typescript?
-        TSJS.transform_cached(source.code, filename: name)
+        Radbas::TSJS.transform_cached(source.code, filename: name)
       in .json?
         begin
           JSONReader.parse(source.code)
@@ -441,7 +441,7 @@ module TSJS
     end
 
     # Takes the pending exception and returns the matching Crystal error.
-    # With *compiling*, a JavaScript SyntaxError becomes a `TSJS::SyntaxError`
+    # With *compiling*, a JavaScript SyntaxError becomes a `Radbas::TSJS::SyntaxError`
     # located in that file.
     protected def take_exception(compiling : String? = nil) : Error
       exception = LibQuickJS.JS_GetException(@raw)
@@ -529,9 +529,9 @@ module TSJS
 end
 
 # Host promise rejection tracker (`JSHostPromiseRejectionTracker`).
-fun __tsjs_rejection_tracker(ctx : LibQuickJS::JSContext, promise : LibQuickJS::JSValue, reason : LibQuickJS::JSValue, is_handled : Bool, opaque : Void*) : Nil
+fun __tsjs_rejection_tracker(ctx : Radbas::TSJS::LibQuickJS::JSContext, promise : Radbas::TSJS::LibQuickJS::JSValue, reason : Radbas::TSJS::LibQuickJS::JSValue, is_handled : Bool, opaque : Void*) : Nil
   begin
-    TSJS::Context.from(ctx).track_rejection(promise, reason, is_handled)
+    Radbas::TSJS::Context.from(ctx).track_rejection(promise, reason, is_handled)
   rescue
   end
 end

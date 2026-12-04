@@ -1,4 +1,4 @@
-module TSJS
+module Radbas::TSJS
   # A Crystal block callable from JavaScript. Internal: its index in the
   # context's registry is stored in the JS function (`func_data[0]`).
   #
@@ -82,12 +82,12 @@ end
 # The one C entry point of all host functions (`JSCFunctionData`). The host
 # function's registry index is `func_data[0]`. No Crystal exception may unwind
 # through the engine's frames.
-fun __tsjs_host_trampoline(ctx : LibQuickJS::JSContext, this_val : LibQuickJS::JSValue, argc : LibC::Int,
-                           argv : LibQuickJS::JSValue*, magic : LibC::Int,
-                           func_data : LibQuickJS::JSValue*) : LibQuickJS::JSValue
+fun __tsjs_host_trampoline(ctx : Radbas::TSJS::LibQuickJS::JSContext, this_val : Radbas::TSJS::LibQuickJS::JSValue, argc : LibC::Int,
+                           argv : Radbas::TSJS::LibQuickJS::JSValue*, magic : LibC::Int,
+                           func_data : Radbas::TSJS::LibQuickJS::JSValue*) : Radbas::TSJS::LibQuickJS::JSValue
   begin
-    TSJS::Context.from(ctx).call_host(TSJS::QJS.value_get_int(func_data[0]), argc, argv)
+    Radbas::TSJS::Context.from(ctx).call_host(Radbas::TSJS::QJS.value_get_int(func_data[0]), argc, argv)
   rescue
-    LibQuickJS.JS_Throw(ctx, LibQuickJS.JS_NewError(ctx))
+    Radbas::TSJS::LibQuickJS.JS_Throw(ctx, Radbas::TSJS::LibQuickJS.JS_NewError(ctx))
   end
 end

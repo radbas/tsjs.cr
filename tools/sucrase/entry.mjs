@@ -1,4 +1,4 @@
-// Entry point of the Sucrase bundle that tsjs embeds (src/tsjs/sucrase/bundle.js).
+// Entry point of the Sucrase bundle that tsjs embeds (src/radbas-tsjs/sucrase/bundle.js).
 // Errors are returned, not thrown, so the Crystal side gets their location.
 //
 // tsjs accepts erasable TypeScript only (like `erasableSyntaxOnly` with

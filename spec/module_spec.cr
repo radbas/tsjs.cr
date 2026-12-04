@@ -21,10 +21,10 @@ describe "modules" do
 
   it "picks a source kind from the extension with Source.for" do
     {"a.ts" => :typescript, "a.mts" => :typescript, "a.js" => :javascript, "a.mjs" => :javascript, "a.json" => :json}.each do |name, kind|
-      TSJS::Source.for(name, "").kind.should eq(TSJS::Source::Kind.parse(kind.to_s))
+      Radbas::TSJS::Source.for(name, "").kind.should eq(Radbas::TSJS::Source::Kind.parse(kind.to_s))
     end
     %w[radbas a.tsx a.jsx a.cts a.cjs a.txt].each do |name|
-      expect_raises(ArgumentError, /can't tell the source kind of "#{name}"/) { TSJS::Source.for(name, "") }
+      expect_raises(ArgumentError, /can't tell the source kind of "#{name}"/) { Radbas::TSJS::Source.for(name, "") }
     end
   end
 
@@ -40,11 +40,11 @@ describe "modules" do
       }
       ctx.module_loader = ->(name : String) {
         asked << name
-        files[name]?.try { |code| TSJS::Source.new(code, :javascript) }
+        files[name]?.try { |code| Radbas::TSJS::Source.new(code, :javascript) }
       }
       ctx.call(ctx.import("main.js"), "default").should eq(JSON.parse(%(["mjs", "b"])))
       asked.should eq(["main.js", "a.mjs", "b"])
-      error = expect_raises(TSJS::ModuleNotFoundError, "module not found: ./util (relative specifiers need the file extension, e.g. ./util.ts)") do
+      error = expect_raises(Radbas::TSJS::ModuleNotFoundError, "module not found: ./util (relative specifiers need the file extension, e.g. ./util.ts)") do
         ctx.import("other.js")
       end
       error.specifier.should eq("./util")
@@ -79,10 +79,10 @@ describe "modules" do
   it "rejects other import attributes" do
     with_context do |ctx|
       serve(ctx, {"a.js" => "export default 1;", "a.css" => ""})
-      expect_raises(TSJS::ScriptError, /unsupported import attributes/) do
+      expect_raises(Radbas::TSJS::ScriptError, /unsupported import attributes/) do
         ctx.eval(%(import a from "./a.css" with { type: "css" };), "m.js", module: true)
       end
-      expect_raises(TSJS::ScriptError, /isn't a JSON module/) do
+      expect_raises(Radbas::TSJS::ScriptError, /isn't a JSON module/) do
         ctx.eval(%(import a from "./a.js" with { type: "json" };), "n.js", module: true)
       end
     end
@@ -91,7 +91,7 @@ describe "modules" do
   it "reports invalid JSON with its location" do
     with_context do |ctx|
       serve(ctx, {"bad.json" => %({\n  "a": }\n)})
-      error = expect_raises(TSJS::SyntaxError) { ctx.import("bad.json") }
+      error = expect_raises(Radbas::TSJS::SyntaxError) { ctx.import("bad.json") }
       error.filename.should eq("bad.json")
       error.line.should eq(2)
     end
@@ -100,7 +100,7 @@ describe "modules" do
   it "reports a syntax error in an imported module with its location" do
     with_context do |ctx|
       serve(ctx, {"main.js" => %(import "./lib/broken.js";), "lib/broken.js" => "export const a = 1;\nexport const = 2;\n"})
-      error = expect_raises(TSJS::SyntaxError) { ctx.import("main.js") }
+      error = expect_raises(Radbas::TSJS::SyntaxError) { ctx.import("main.js") }
       error.filename.should eq("lib/broken.js")
       error.line.should eq(2)
     end
@@ -145,9 +145,9 @@ describe "modules" do
     it "rejects .. above the root" do
       with_context do |ctx|
         serve(ctx, {"a.js" => %(import "../outside/leak.js";), "outside/leak.js" => ""})
-        error = expect_raises(TSJS::ModuleNotFoundError, /escapes the module root/) { ctx.import("a.js") }
+        error = expect_raises(Radbas::TSJS::ModuleNotFoundError, /escapes the module root/) { ctx.import("a.js") }
         error.specifier.should eq("../outside/leak.js")
-        expect_raises(TSJS::ModuleNotFoundError, /escapes/) { ctx.import("../outside/leak.js") }
+        expect_raises(Radbas::TSJS::ModuleNotFoundError, /escapes/) { ctx.import("../outside/leak.js") }
       end
     end
 
@@ -155,7 +155,7 @@ describe "modules" do
       with_context do |ctx|
         serve(ctx, {"std" => ""})
         ["qjs:std", "qjs:os", "node:fs", "https://example.com/x.js", "file:///etc/passwd"].each do |spec|
-          expect_raises(TSJS::ModuleNotFoundError, /scheme/) do
+          expect_raises(Radbas::TSJS::ModuleNotFoundError, /scheme/) do
             ctx.eval(%(import x from #{spec.to_json};), "m.js", module: true)
           end
         end
@@ -165,14 +165,14 @@ describe "modules" do
     it "rejects absolute paths" do
       with_context do |ctx|
         serve(ctx, {"etc/passwd" => ""})
-        expect_raises(TSJS::ModuleNotFoundError, /absolute/) { ctx.eval(%(import "/etc/passwd";), "m.js", module: true) }
+        expect_raises(Radbas::TSJS::ModuleNotFoundError, /absolute/) { ctx.eval(%(import "/etc/passwd";), "m.js", module: true) }
       end
     end
 
     it "rejects bare specifiers unless allowed" do
       with_context do |ctx|
-        ctx.module_loader { |name| TSJS::Source.new(%(export const name = "radbas";), :javascript) if name == "radbas" }
-        expect_raises(TSJS::ModuleNotFoundError, /bare specifier/) do
+        ctx.module_loader { |name| Radbas::TSJS::Source.new(%(export const name = "radbas";), :javascript) if name == "radbas" }
+        expect_raises(Radbas::TSJS::ModuleNotFoundError, /bare specifier/) do
           ctx.eval(%(import "lodash";), "m.js", module: true)
         end
         ctx.allow_module("radbas")
@@ -184,14 +184,14 @@ describe "modules" do
     it "raises ModuleNotFoundError for a missing module" do
       with_context do |ctx|
         serve(ctx, {"main.js" => %(import "./missing.js";)})
-        error = expect_raises(TSJS::ModuleNotFoundError) { ctx.import("main.js") }
+        error = expect_raises(Radbas::TSJS::ModuleNotFoundError) { ctx.import("main.js") }
         error.specifier.should eq("./missing.js")
       end
     end
 
     it "raises ModuleNotFoundError without a module loader" do
       with_context do |ctx|
-        expect_raises(TSJS::ModuleNotFoundError, /no module loader/) { ctx.import("a.js") }
+        expect_raises(Radbas::TSJS::ModuleNotFoundError, /no module loader/) { ctx.import("a.js") }
       end
     end
 
@@ -206,7 +206,7 @@ describe "modules" do
     it "turns a raising resolver into a HostError" do
       with_context do |ctx|
         ctx.module_loader { |_name| raise "store offline" }
-        error = expect_raises(TSJS::ScriptError, "HostError: store offline") { ctx.import("a.js") }
+        error = expect_raises(Radbas::TSJS::ScriptError, "HostError: store offline") { ctx.import("a.js") }
         error.cause.not_nil!.message.should eq("store offline")
       end
     end
@@ -225,9 +225,9 @@ describe "modules" do
       with_context do |ctx|
         serve(ctx, {"m.js" => "export const x = 1;"})
         mod = ctx.import("m.js")
-        expect_raises(TSJS::ScriptError, /export 'x' of m.js is not a function/) { ctx.call(mod, "x") }
-        expect_raises(TSJS::ScriptError, /is not a function/) { ctx.call(mod, "nope") }
-        expect_raises(TSJS::ScriptError, /nothing is not a function/) { ctx.call("nothing") }
+        expect_raises(Radbas::TSJS::ScriptError, /export 'x' of m.js is not a function/) { ctx.call(mod, "x") }
+        expect_raises(Radbas::TSJS::ScriptError, /is not a function/) { ctx.call(mod, "nope") }
+        expect_raises(Radbas::TSJS::ScriptError, /nothing is not a function/) { ctx.call("nothing") }
       end
     end
 
@@ -257,25 +257,25 @@ describe "await" do
 
   it "raises ScriptError for a rejection" do
     with_context do |ctx|
-      error = expect_raises(TSJS::ScriptError) { ctx.eval("Promise.reject(new RangeError('nope'))") }
+      error = expect_raises(Radbas::TSJS::ScriptError) { ctx.eval("Promise.reject(new RangeError('nope'))") }
       error.name.should eq("RangeError")
       ctx.eval("async function fail() { await null; throw new Error('later') }")
-      expect_raises(TSJS::ScriptError, "Error: later") { ctx.call("fail") }
+      expect_raises(Radbas::TSJS::ScriptError, "Error: later") { ctx.call("fail") }
     end
   end
 
   it "raises UnsettledPromiseError for a promise that never settles" do
     with_context do |ctx|
-      expect_raises(TSJS::UnsettledPromiseError) { ctx.eval("new Promise(() => {})") }
-      expect_raises(TSJS::UnsettledPromiseError) { ctx.eval("await new Promise(() => {});", "m.js", module: true) }
+      expect_raises(Radbas::TSJS::UnsettledPromiseError) { ctx.eval("new Promise(() => {})") }
+      expect_raises(Radbas::TSJS::UnsettledPromiseError) { ctx.eval("await new Promise(() => {});", "m.js", module: true) }
       ctx.eval("async function hang() { await new Promise(() => {}) }")
-      expect_raises(TSJS::UnsettledPromiseError) { ctx.call("hang") }
+      expect_raises(Radbas::TSJS::UnsettledPromiseError) { ctx.call("hang") }
     end
   end
 
   it "times out an endless async loop" do
     with_context(timeout: 50.milliseconds) do |ctx|
-      expect_raises(TSJS::TimeoutError) { ctx.eval("(async () => { for (;;) await null })()") }
+      expect_raises(Radbas::TSJS::TimeoutError) { ctx.eval("(async () => { for (;;) await null })()") }
     end
   end
 
@@ -289,7 +289,7 @@ describe "await" do
   it "discards jobs a run leaves behind" do
     with_runtime do |runtime|
       runtime.with_context(timeout: 20.milliseconds) do |ctx|
-        expect_raises(TSJS::TimeoutError) { ctx.eval("(async () => { for (;;) await null })()") }
+        expect_raises(Radbas::TSJS::TimeoutError) { ctx.eval("(async () => { for (;;) await null })()") }
       end
       runtime.with_context do |ctx|
         ctx.eval("(async () => { for (;;) await null })(); 1").should eq(1)
@@ -297,14 +297,14 @@ describe "await" do
       # Without discarding, the endless jobs of both runs would keep this
       # await loop busy forever.
       runtime.with_context do |ctx|
-        expect_raises(TSJS::UnsettledPromiseError) { ctx.eval("new Promise(() => {})") }
+        expect_raises(Radbas::TSJS::UnsettledPromiseError) { ctx.eval("new Promise(() => {})") }
       end
     end
   end
 
   it "reports unhandled rejections without failing the run" do
     with_runtime do |runtime|
-      reported = [] of TSJS::Error
+      reported = [] of Radbas::TSJS::Error
       runtime.on_unhandled_rejection { |error| reported << error }
       runtime.with_context do |ctx|
         ctx.eval("Promise.reject(new Error('lost')); const p = Promise.reject(new Error('caught')); p.catch(() => {}); 1")
@@ -318,10 +318,10 @@ describe "await" do
 
   it "doesn't report a rejection that it raised" do
     with_runtime do |runtime|
-      reported = [] of TSJS::Error
+      reported = [] of Radbas::TSJS::Error
       runtime.on_unhandled_rejection { |error| reported << error }
       runtime.with_context do |ctx|
-        expect_raises(TSJS::ScriptError) { ctx.eval("Promise.reject(new Error('raised'))") }
+        expect_raises(Radbas::TSJS::ScriptError) { ctx.eval("Promise.reject(new Error('raised'))") }
       end
       reported.should be_empty
     end

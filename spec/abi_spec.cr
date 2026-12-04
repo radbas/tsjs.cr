@@ -2,8 +2,8 @@ require "./spec_helper"
 
 # Checks the JSValue layout and the Crystal ports of quickjs.h's inline
 # helpers against the engine, without any of the wrappers.
-private alias L = LibQuickJS
-private alias Q = TSJS::QJS
+private alias L = Radbas::TSJS::LibQuickJS
+private alias Q = Radbas::TSJS::QJS
 
 private class RawEngine
   getter rt : L::JSRuntime

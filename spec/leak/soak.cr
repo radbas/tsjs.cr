@@ -1,7 +1,7 @@
 # Leak soak test: repeats every owning code path many times and checks that
 # RSS stays flat once warmed up. Run with `make leakcheck` (release build), or
 # under valgrind with `make valgrind`.
-require "../../src/tsjs"
+require "../../src/radbas-tsjs"
 
 module Soak
   PAGE_SIZE = LibC.sysconf(LibC::SC_PAGESIZE)
@@ -56,8 +56,8 @@ FILES = {
   "flows/config.json"   => %({"level": 2}),
 }
 
-def serve(ctx : TSJS::Context) : Nil
-  ctx.module_loader = ->(name : String) { FILES[name]?.try { |code| TSJS::Source.for(name, code) } }
+def serve(ctx : Radbas::TSJS::Context) : Nil
+  ctx.module_loader = ->(name : String) { FILES[name]?.try { |code| Radbas::TSJS::Source.for(name, code) } }
 end
 
 EVENT = JSON.parse(%({"dossier": {"id": 7, "title": "roof"}}))
@@ -66,13 +66,13 @@ BUDGET = 60.seconds
 results = [] of Bool
 
 # Create the transformer (compiles the Sucrase bundle) before measuring.
-TSJS.transform("warm: number", "warm.ts")
+Radbas::TSJS.transform("warm: number", "warm.ts")
 
 results << Soak.run("runtime new/close", iterations.call(5_000)) do
-  TSJS::Runtime.new.close
+  Radbas::TSJS::Runtime.new.close
 end
 
-runtime = TSJS::Runtime.new(memory_limit: 16 * 1024 * 1024)
+runtime = Radbas::TSJS::Runtime.new(memory_limit: 16 * 1024 * 1024)
 runtime.on_unhandled_rejection { |_error| }
 
 results << Soak.run("context eval", iterations.call(100_000)) do
@@ -91,15 +91,15 @@ results << Soak.run("script errors", iterations.call(50_000)) do
   runtime.with_context do |ctx|
     begin
       ctx.eval("function f() { throw new TypeError('x') }\nf()")
-    rescue TSJS::ScriptError
+    rescue Radbas::TSJS::ScriptError
     end
     begin
       ctx.eval("let = ;")
-    rescue TSJS::SyntaxError
+    rescue Radbas::TSJS::SyntaxError
     end
     begin
       ctx.eval("Promise.reject(new Error('r'))")
-    rescue TSJS::ScriptError
+    rescue Radbas::TSJS::ScriptError
     end
   end
 end
@@ -109,11 +109,11 @@ results << Soak.run("module errors", iterations.call(20_000)) do
     serve(ctx)
     begin
       ctx.import("flows/missing.ts")
-    rescue TSJS::ModuleNotFoundError
+    rescue Radbas::TSJS::ModuleNotFoundError
     end
     begin
       ctx.eval(%(import "qjs:std";), "m.js", module: true)
-    rescue TSJS::ModuleNotFoundError
+    rescue Radbas::TSJS::ModuleNotFoundError
     end
   end
 end
@@ -124,7 +124,7 @@ results << Soak.run("host function errors", iterations.call(50_000)) do
     ctx.eval("try { __host_fail() } catch (e) { e.message }")
     begin
       ctx.eval("__host_fail()")
-    rescue TSJS::ScriptError
+    rescue Radbas::TSJS::ScriptError
     end
   end
 end
@@ -138,37 +138,37 @@ end
 results << Soak.run("timeouts", iterations.call(2_000)) do
   runtime.with_context(timeout: 1.millisecond) do |ctx|
     ctx.eval("for (;;) {}")
-  rescue TSJS::TimeoutError
+  rescue Radbas::TSJS::TimeoutError
   end
 end
 
 results << Soak.run("memory limit", iterations.call(500)) do
   runtime.with_context do |ctx|
     ctx.eval("const a = []; for (;;) a.push({x: 'y'.repeat(100) + a.length})")
-  rescue TSJS::MemoryError
+  rescue Radbas::TSJS::MemoryError
   end
 end
 
 results << Soak.run("stack overflow", iterations.call(5_000)) do
   runtime.with_context do |ctx|
     ctx.eval("function f() { return f() + 1 }\nf()")
-  rescue TSJS::StackOverflowError
+  rescue Radbas::TSJS::StackOverflowError
   end
 end
 
 results << Soak.run("transform (uncached)", iterations.call(20_000)) do
-  TSJS.transform("const E = { A: #{Random.rand(1000)} } as const;\nnamespace T { export type X = number }\nexport const x: T.X = E.A;", "t.ts")
+  Radbas::TSJS.transform("const E = { A: #{Random.rand(1000)} } as const;\nnamespace T { export type X = number }\nexport const x: T.X = E.A;", "t.ts")
 end
 
 results << Soak.run("check + syntax errors", iterations.call(10_000)) do
-  TSJS.check("export const x: number = 1;", "ok.ts")
+  Radbas::TSJS.check("export const x: number = 1;", "ok.ts")
   begin
-    TSJS.check("let a = 1;\nlet a = 2;", "dup.ts")
-  rescue TSJS::SyntaxError
+    Radbas::TSJS.check("let a = 1;\nlet a = 2;", "dup.ts")
+  rescue Radbas::TSJS::SyntaxError
   end
   begin
-    TSJS.transform("const value: = 1;", "bad.ts")
-  rescue TSJS::SyntaxError
+    Radbas::TSJS.transform("const value: = 1;", "bad.ts")
+  rescue Radbas::TSJS::SyntaxError
   end
 end
 

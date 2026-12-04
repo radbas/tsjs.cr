@@ -4,14 +4,14 @@ describe "limits" do
   it "stops a busy loop with TimeoutError" do
     with_context(timeout: 50.milliseconds) do |ctx|
       started = Time.instant
-      expect_raises(TSJS::TimeoutError) { ctx.eval("for (;;) {}") }
+      expect_raises(Radbas::TSJS::TimeoutError) { ctx.eval("for (;;) {}") }
       (Time.instant - started).should be < 2.seconds
     end
   end
 
   it "doesn't let JavaScript catch the timeout" do
     with_context(timeout: 50.milliseconds) do |ctx|
-      expect_raises(TSJS::TimeoutError) do
+      expect_raises(Radbas::TSJS::TimeoutError) do
         ctx.eval("for (;;) { try { for (;;) {} } catch (e) {} finally {} }")
       end
     end
@@ -19,15 +19,15 @@ describe "limits" do
 
   it "fails every later call once the budget is spent" do
     with_context(timeout: 20.milliseconds) do |ctx|
-      expect_raises(TSJS::TimeoutError) { ctx.eval("for (;;) {}") }
-      expect_raises(TSJS::TimeoutError) { ctx.eval("1") }
+      expect_raises(Radbas::TSJS::TimeoutError) { ctx.eval("for (;;) {}") }
+      expect_raises(Radbas::TSJS::TimeoutError) { ctx.eval("1") }
     end
   end
 
   it "gives every context its own budget" do
     with_runtime do |runtime|
       runtime.with_context(timeout: 20.milliseconds) do |ctx|
-        expect_raises(TSJS::TimeoutError) { ctx.eval("for (;;) {}") }
+        expect_raises(Radbas::TSJS::TimeoutError) { ctx.eval("for (;;) {}") }
       end
       runtime.with_context(timeout: 1.second, &.eval("1")).should eq(1)
       runtime.with_context(&.eval("2")).should eq(2)
@@ -36,7 +36,7 @@ describe "limits" do
 
   it "stops an allocation loop with MemoryError" do
     with_context(memory_limit: 8 * 1024 * 1024) do |ctx|
-      expect_raises(TSJS::MemoryError) do
+      expect_raises(Radbas::TSJS::MemoryError) do
         ctx.eval("const a = []; for (;;) a.push({x: 'y'.repeat(100) + a.length})")
       end
     end
@@ -45,7 +45,7 @@ describe "limits" do
   it "doesn't let JavaScript catch a MemoryError" do
     # The timeout turns a caught (swallowed) MemoryError into a failure, not a hang.
     with_context(timeout: 5.seconds, memory_limit: 8 * 1024 * 1024) do |ctx|
-      expect_raises(TSJS::MemoryError) do
+      expect_raises(Radbas::TSJS::MemoryError) do
         ctx.eval("let a = []; for (;;) { try { for (;;) a.push('x'.repeat(100000) + a.length) } catch (e) { a = [] } finally {} }")
       end
     end
@@ -54,7 +54,7 @@ describe "limits" do
   it "recovers after MemoryError" do
     with_runtime(memory_limit: 8 * 1024 * 1024) do |runtime|
       runtime.with_context do |ctx|
-        expect_raises(TSJS::MemoryError) { ctx.eval("const a = []; for (let i = 0; ; i++) a.push('x'.repeat(100000) + i)") }
+        expect_raises(Radbas::TSJS::MemoryError) { ctx.eval("const a = []; for (let i = 0; ; i++) a.push('x'.repeat(100000) + i)") }
       end
       runtime.with_context(&.eval("[1, 2, 3].length")).should eq(3)
     end
@@ -62,7 +62,7 @@ describe "limits" do
 
   it "stops infinite recursion with StackOverflowError" do
     with_context do |ctx|
-      expect_raises(TSJS::StackOverflowError) { ctx.eval("function f() { return f() + 1 }\nf()") }
+      expect_raises(Radbas::TSJS::StackOverflowError) { ctx.eval("function f() { return f() + 1 }\nf()") }
     end
   end
 
@@ -74,7 +74,7 @@ describe "limits" do
 
   it "honours a smaller stack size" do
     with_context(stack_size: 64 * 1024) do |ctx|
-      expect_raises(TSJS::StackOverflowError) { ctx.eval("function f(n) { return n === 0 ? 0 : f(n - 1) + 1 }\nf(100000)") }
+      expect_raises(Radbas::TSJS::StackOverflowError) { ctx.eval("function f(n) { return n === 0 ? 0 : f(n - 1) + 1 }\nf(100000)") }
       ctx.eval("function g(n) { return n === 0 ? 0 : g(n - 1) + 1 }\ng(50)").should eq(50)
     end
   end
@@ -91,7 +91,7 @@ describe "limits" do
         runtime.cancel
       end
       runtime.with_context do |ctx|
-        expect_raises(TSJS::CancelledError) { ctx.eval("for (;;) {}") }
+        expect_raises(Radbas::TSJS::CancelledError) { ctx.eval("for (;;) {}") }
       end
       canceller.wait
     end

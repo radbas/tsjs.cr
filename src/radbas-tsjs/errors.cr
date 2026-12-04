@@ -1,4 +1,4 @@
-module TSJS
+module Radbas::TSJS
   # Base class of every error the public API raises.
   class Error < Exception
   end

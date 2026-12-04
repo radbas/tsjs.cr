@@ -1,10 +1,10 @@
 require "spec"
-require "../src/tsjs"
+require "../src/radbas-tsjs"
 
 # Runs the block with a fresh runtime and closes it afterwards. With the debug
 # engine (-Dtsjs_debug), closing asserts that no JavaScript objects leaked.
 def with_runtime(**options, &)
-  runtime = TSJS::Runtime.new(**options)
+  runtime = Radbas::TSJS::Runtime.new(**options)
   begin
     yield runtime
   ensure
@@ -20,8 +20,8 @@ def with_context(timeout : Time::Span? = nil, **options, &)
 end
 
 # A module loader over an in-memory file tree.
-def serve(ctx : TSJS::Context, files : Hash(String, String)) : Nil
+def serve(ctx : Radbas::TSJS::Context, files : Hash(String, String)) : Nil
   ctx.module_loader = ->(name : String) {
-    files[name]?.try { |code| TSJS::Source.for(name, code) }
+    files[name]?.try { |code| Radbas::TSJS::Source.for(name, code) }
   }
 end

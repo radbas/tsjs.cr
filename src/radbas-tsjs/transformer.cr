@@ -1,9 +1,9 @@
-module TSJS
+module Radbas::TSJS
   # Strips the types from erasable TypeScript with Sucrase, running in its
   # own QuickJS runtime: user memory and time budgets stay clean, and
   # transforms can run while a user script runs.
   #
-  # Not thread-safe; `TSJS.transform` and `TSJS.check` share a pool.
+  # Not thread-safe; `Radbas::TSJS.transform` and `Radbas::TSJS.check` share a pool.
   class Transformer
     # Version of the bundled Sucrase, from vendor/sucrase/PACKAGES.
     SUCRASE_VERSION = {{ read_file("#{__DIR__}/../../vendor/sucrase/PACKAGES").lines.select(&.starts_with?("sucrase "))[0].split(" ")[1] }}
@@ -133,7 +133,7 @@ module TSJS
     end
   end
 
-  # Number of transformers behind `TSJS.transform` and `TSJS.check`. Set it
+  # Number of transformers behind `Radbas::TSJS.transform` and `Radbas::TSJS.check`. Set it
   # before the first transform; they are created lazily.
   class_property transformer_pool_size : Int32 = 1
 
@@ -145,7 +145,7 @@ module TSJS
   # Transforms TypeScript to JavaScript (see `Transformer#transform`).
   #
   # ```
-  # TSJS.transform("const x: number = 1", filename: "flows/notify.ts") # => "const x = 1"
+  # Radbas::TSJS.transform("const x: number = 1", filename: "flows/notify.ts") # => "const x = 1"
   # ```
   def self.transform(source : String, filename : String = "<input>.ts") : String
     with_transformer(&.transform(source, filename))

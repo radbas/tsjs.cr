@@ -1,31 +1,33 @@
-# Ports of the `static inline` helpers and value macros of quickjs.h
-# (64-bit layout without NaN boxing).
-#
-# Keep these 1:1 with the header. After a QuickJS-ng bump, diff quickjs.h and
-# re-check every helper here; spec/abi_spec.cr compares them with values the
-# engine produces.
-lib LibQuickJS
-  JS_TAG_FIRST             = -9
-  JS_TAG_BIG_INT           = -9
-  JS_TAG_SYMBOL            = -8
-  JS_TAG_STRING            = -7
-  JS_TAG_STRING_ROPE       = -6
-  JS_TAG_MODULE            = -3
-  JS_TAG_FUNCTION_BYTECODE = -2
-  JS_TAG_OBJECT            = -1
-  JS_TAG_INT               =  0
-  JS_TAG_BOOL              =  1
-  JS_TAG_NULL              =  2
-  JS_TAG_UNDEFINED         =  3
-  JS_TAG_UNINITIALIZED     =  4
-  JS_TAG_CATCH_OFFSET      =  5
-  JS_TAG_EXCEPTION         =  6
-  JS_TAG_SHORT_BIG_INT     =  7
-  JS_TAG_FLOAT64           =  8
+module Radbas::TSJS
+  # Ports of the `static inline` helpers and value macros of quickjs.h
+  # (64-bit layout without NaN boxing).
+  #
+  # Keep these 1:1 with the header. After a QuickJS-ng bump, diff quickjs.h and
+  # re-check every helper here; spec/abi_spec.cr compares them with values the
+  # engine produces.
+  lib LibQuickJS
+    JS_TAG_FIRST             = -9
+    JS_TAG_BIG_INT           = -9
+    JS_TAG_SYMBOL            = -8
+    JS_TAG_STRING            = -7
+    JS_TAG_STRING_ROPE       = -6
+    JS_TAG_MODULE            = -3
+    JS_TAG_FUNCTION_BYTECODE = -2
+    JS_TAG_OBJECT            = -1
+    JS_TAG_INT               =  0
+    JS_TAG_BOOL              =  1
+    JS_TAG_NULL              =  2
+    JS_TAG_UNDEFINED         =  3
+    JS_TAG_UNINITIALIZED     =  4
+    JS_TAG_CATCH_OFFSET      =  5
+    JS_TAG_EXCEPTION         =  6
+    JS_TAG_SHORT_BIG_INT     =  7
+    JS_TAG_FLOAT64           =  8
+  end
 end
 
-# Lives in TSJS::QJS because a `lib` can't hold methods.
-module TSJS::QJS
+# Lives in Radbas::TSJS::QJS because a `lib` can't hold methods.
+module Radbas::TSJS::QJS
   alias JSValue = LibQuickJS::JSValue
   alias JSContext = LibQuickJS::JSContext
 

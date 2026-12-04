@@ -1,6 +1,6 @@
 # Benchmarks: `make bench` (release build).
 require "benchmark"
-require "../src/tsjs"
+require "../src/radbas-tsjs"
 
 FLOW = <<-TS
   type Event = { id: number; items: { name: string; qty: number }[] };
@@ -15,13 +15,13 @@ EVENT = JSON.parse({
 }.to_json)
 
 def serve(ctx)
-  ctx.module_loader = ->(name : String) { TSJS::Source.new(FLOW, :typescript) if name == "flow.ts" }
+  ctx.module_loader = ->(name : String) { Radbas::TSJS::Source.new(FLOW, :typescript) if name == "flow.ts" }
 end
 
-runtime = TSJS::Runtime.new
-TSJS.transform("warm: number", "w.ts")
+runtime = Radbas::TSJS::Runtime.new
+Radbas::TSJS.transform("warm: number", "w.ts")
 
-puts "QuickJS-ng #{TSJS.quickjs_version}, Sucrase #{TSJS::Transformer::SUCRASE_VERSION}, event JSON #{EVENT.to_json.bytesize} bytes"
+puts "QuickJS-ng #{Radbas::TSJS.quickjs_version}, Sucrase #{Radbas::TSJS::Transformer::SUCRASE_VERSION}, event JSON #{EVENT.to_json.bytesize} bytes"
 puts
 
 Benchmark.ips do |x|
@@ -51,14 +51,14 @@ end
 
 puts
 Benchmark.ips do |x|
-  x.report("transform: flow") { TSJS.transform(FLOW, "flow.ts") }
-  x.report("check: flow") { TSJS.check(FLOW, "flow.ts") }
-  x.report("transform: cached") { TSJS.transform_cached(FLOW, "flow.ts") }
+  x.report("transform: flow") { Radbas::TSJS.transform(FLOW, "flow.ts") }
+  x.report("check: flow") { Radbas::TSJS.check(FLOW, "flow.ts") }
+  x.report("transform: cached") { Radbas::TSJS.transform_cached(FLOW, "flow.ts") }
 end
 
 puts
 started = Time.instant
-transformer = TSJS::Transformer.new
+transformer = Radbas::TSJS::Transformer.new
 puts "transformer startup (bundle compile): #{(Time.instant - started).total_milliseconds.round(1)} ms"
 transformer.close
 runtime.close

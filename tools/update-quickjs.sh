@@ -5,7 +5,7 @@
 #
 # Only the engine core is vendored (no quickjs-libc, no qjs/qjsc). After a
 # bump, diff quickjs.h against the previous version and re-port the static
-# inline helpers in src/tsjs/lib_quickjs/value.cr, then run the full spec suite.
+# inline helpers in src/radbas-tsjs/lib_quickjs/value.cr, then run the full spec suite.
 set -eu
 
 tag="${1:?usage: $0 <tag, e.g. v0.18.0>}"

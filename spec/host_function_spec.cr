@@ -46,11 +46,11 @@ describe "host functions" do
   it "raises a ScriptError with the original exception as cause when uncaught" do
     with_context do |ctx|
       ctx.define_function("__host_fail") { |_args| raise ArgumentError.new("bad input") }
-      error = expect_raises(TSJS::ScriptError, "HostError: bad input") { ctx.eval("function f() { __host_fail() }\nf()") }
+      error = expect_raises(Radbas::TSJS::ScriptError, "HostError: bad input") { ctx.eval("function f() { __host_fail() }\nf()") }
       error.cause.should be_a(ArgumentError)
 
       ctx.eval("async function g() { await null; __host_fail() }")
-      error = expect_raises(TSJS::ScriptError, "HostError: bad input") { ctx.call("g") }
+      error = expect_raises(Radbas::TSJS::ScriptError, "HostError: bad input") { ctx.call("g") }
       error.cause.should be_a(ArgumentError)
     end
   end
@@ -78,7 +78,7 @@ describe "host functions" do
     with_context(timeout: 50.milliseconds) do |ctx|
       ctx.eval("function spin() { for (;;) {} }")
       ctx.define_function("__host_spin") { |_args| ctx.call("spin") }
-      expect_raises(TSJS::TimeoutError) do
+      expect_raises(Radbas::TSJS::TimeoutError) do
         ctx.eval("for (let i = 0; i < 3; i++) { try { __host_spin() } catch (e) {} } 'swallowed'")
       end
     end
@@ -86,11 +86,11 @@ describe "host functions" do
 
   it "raises a TimeoutError from a host function even if the engine rejects a promise with it" do
     with_context do |ctx|
-      ctx.define_function("__host_timeout") { |_args| raise TSJS::TimeoutError.new("lease lost") }
-      expect_raises(TSJS::TimeoutError, "lease lost") do
+      ctx.define_function("__host_timeout") { |_args| raise Radbas::TSJS::TimeoutError.new("lease lost") }
+      expect_raises(Radbas::TSJS::TimeoutError, "lease lost") do
         ctx.eval("(async () => { try { await null; __host_timeout() } catch (e) { return 'caught' } })()")
       end
-      expect_raises(TSJS::TimeoutError, "lease lost") { ctx.eval("1") }
+      expect_raises(Radbas::TSJS::TimeoutError, "lease lost") { ctx.eval("1") }
     end
   end
 

@@ -1,6 +1,6 @@
 require "./spec_helper"
 
-describe TSJS::Context do
+describe Radbas::TSJS::Context do
   describe "#eval" do
     it "returns the completion value as JSON" do
       with_context do |ctx|
@@ -32,11 +32,11 @@ describe TSJS::Context do
 
     it "raises ConversionError for values JSON can't represent" do
       with_context do |ctx|
-        expect_raises(TSJS::ConversionError, /function/) { ctx.eval("(() => 1)") }
-        expect_raises(TSJS::ConversionError, /symbol/) { ctx.eval("Symbol('s')") }
-        expect_raises(TSJS::ConversionError, /BigInt/) { ctx.eval("10n") }
-        expect_raises(TSJS::ConversionError, /circular/) { ctx.eval("const o = {}; o.self = o; o") }
-        expect_raises(TSJS::ConversionError, /BigInt/) { ctx.eval("({n: 1n})") }
+        expect_raises(Radbas::TSJS::ConversionError, /function/) { ctx.eval("(() => 1)") }
+        expect_raises(Radbas::TSJS::ConversionError, /symbol/) { ctx.eval("Symbol('s')") }
+        expect_raises(Radbas::TSJS::ConversionError, /BigInt/) { ctx.eval("10n") }
+        expect_raises(Radbas::TSJS::ConversionError, /circular/) { ctx.eval("const o = {}; o.self = o; o") }
+        expect_raises(Radbas::TSJS::ConversionError, /BigInt/) { ctx.eval("({n: 1n})") }
       end
     end
 
@@ -51,7 +51,7 @@ describe TSJS::Context do
 
     it "raises ScriptError for an uncaught exception" do
       with_context do |ctx|
-        error = expect_raises(TSJS::ScriptError) do
+        error = expect_raises(Radbas::TSJS::ScriptError) do
           ctx.eval("function inner() { throw new TypeError('x') }\ninner()", "bad.js")
         end
         error.name.should eq("TypeError")
@@ -63,7 +63,7 @@ describe TSJS::Context do
 
     it "raises ScriptError with the message of a custom error" do
       with_context do |ctx|
-        error = expect_raises(TSJS::ScriptError) do
+        error = expect_raises(Radbas::TSJS::ScriptError) do
           ctx.eval("class MyError extends Error { name = 'MyError' }; throw new MyError('boom')")
         end
         error.name.should eq("MyError")
@@ -73,16 +73,16 @@ describe TSJS::Context do
 
     it "raises ScriptError for thrown non-error values" do
       with_context do |ctx|
-        error = expect_raises(TSJS::ScriptError) { ctx.eval("throw 'text'") }
+        error = expect_raises(Radbas::TSJS::ScriptError) { ctx.eval("throw 'text'") }
         error.name.should eq("")
         error.message.should eq("text")
-        expect_raises(TSJS::ScriptError, "[object Object]") { ctx.eval("throw {a: 1}") }
+        expect_raises(Radbas::TSJS::ScriptError, "[object Object]") { ctx.eval("throw {a: 1}") }
       end
     end
 
     it "survives an error whose properties throw" do
       with_context do |ctx|
-        error = expect_raises(TSJS::ScriptError) do
+        error = expect_raises(Radbas::TSJS::ScriptError) do
           ctx.eval("const e = new Error('m'); Object.defineProperty(e, 'name', {get() { throw 1 }}); throw e")
         end
         error.name.should eq("Error")
@@ -92,7 +92,7 @@ describe TSJS::Context do
 
     it "raises SyntaxError with the location" do
       with_context do |ctx|
-        error = expect_raises(TSJS::SyntaxError) { ctx.eval("let a = 1;\nlet b = ;\n", "dir/file.js") }
+        error = expect_raises(Radbas::TSJS::SyntaxError) { ctx.eval("let a = 1;\nlet b = ;\n", "dir/file.js") }
         error.filename.should eq("dir/file.js")
         error.line.should eq(2)
         error.column.should_not be_nil
@@ -102,7 +102,7 @@ describe TSJS::Context do
 
     it "keeps a runtime SyntaxError a ScriptError" do
       with_context do |ctx|
-        error = expect_raises(TSJS::ScriptError) { ctx.eval("JSON.parse('{')") }
+        error = expect_raises(Radbas::TSJS::ScriptError) { ctx.eval("JSON.parse('{')") }
         error.name.should eq("SyntaxError")
       end
     end

@@ -9,7 +9,7 @@ private def run_workers(context : Fiber::ExecutionContext, workers : Int32, runs
   group = WaitGroup.new(workers)
   workers.times do |worker|
     context.spawn(name: "worker-#{worker}") do
-      runtime = TSJS::Runtime.new
+      runtime = Radbas::TSJS::Runtime.new
       begin
         runs.times do |run|
           runtime.with_context(timeout: 5.seconds) do |ctx|
@@ -18,7 +18,7 @@ private def run_workers(context : Fiber::ExecutionContext, workers : Int32, runs
               args[0].as_s.upcase
             end
             ctx.module_loader = ->(name : String) {
-              TSJS::Source.new(<<-TS, :typescript) if name == "flow.ts"
+              Radbas::TSJS::Source.new(<<-TS, :typescript) if name == "flow.ts"
                 export default async (who: string): Promise<string> => {
                   const a: string = __host_wait(who);
                   await null;
@@ -72,7 +72,7 @@ describe "fibers and threads" do
         end
       end
       entered.receive
-      expect_raises(TSJS::BusyError) { runtime.with_context { } }
+      expect_raises(Radbas::TSJS::BusyError) { runtime.with_context { } }
       release.send(nil)
       while runtime.busy?
         Fiber.yield
@@ -85,7 +85,7 @@ describe "fibers and threads" do
     context = Fiber::ExecutionContext::Parallel.new("tsjs-transform", maximum: 4)
     results = Channel(String).new(32)
     32.times do |i|
-      context.spawn { results.send(TSJS.transform("const v: number = #{i};", "t#{i}.ts")) }
+      context.spawn { results.send(Radbas::TSJS.transform("const v: number = #{i};", "t#{i}.ts")) }
     end
     Array.new(32) { results.receive }.sort!.should eq((0...32).map { |i| "const v = #{i};" }.sort!)
   end

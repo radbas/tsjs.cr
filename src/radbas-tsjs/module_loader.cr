@@ -1,9 +1,9 @@
-module TSJS
+module Radbas::TSJS
   # Module source returned by a `Context#module_loader`.
   #
   # ```
-  # TSJS::Source.new(code, :typescript)
-  # TSJS::Source.for("lib/util.ts", code) # kind from the extension
+  # Radbas::TSJS::Source.new(code, :typescript)
+  # Radbas::TSJS::Source.for("lib/util.ts", code) # kind from the extension
   # ```
   record Source, code : String, kind : Kind do
     enum Kind
@@ -85,9 +85,9 @@ end
 
 # Module name normalizer (`JSModuleNormalizeFunc`). Returns a js_malloc'ed
 # name, or NULL with a pending exception.
-fun __tsjs_module_normalize(ctx : LibQuickJS::JSContext, base : LibC::Char*, name : LibC::Char*, opaque : Void*) : LibC::Char*
+fun __tsjs_module_normalize(ctx : Radbas::TSJS::LibQuickJS::JSContext, base : LibC::Char*, name : LibC::Char*, opaque : Void*) : LibC::Char*
   begin
-    TSJS::Context.from(ctx).normalize_module(String.new(base), String.new(name))
+    Radbas::TSJS::Context.from(ctx).normalize_module(String.new(base), String.new(name))
   rescue
     Pointer(LibC::Char).null
   end
@@ -95,9 +95,9 @@ end
 
 # Module loader (`JSModuleLoaderFunc2`). Returns the compiled module, or NULL
 # with a pending exception.
-fun __tsjs_module_load(ctx : LibQuickJS::JSContext, name : LibC::Char*, opaque : Void*, attributes : LibQuickJS::JSValue) : LibQuickJS::JSModuleDef
+fun __tsjs_module_load(ctx : Radbas::TSJS::LibQuickJS::JSContext, name : LibC::Char*, opaque : Void*, attributes : Radbas::TSJS::LibQuickJS::JSValue) : Radbas::TSJS::LibQuickJS::JSModuleDef
   begin
-    TSJS::Context.from(ctx).load_module(String.new(name), attributes)
+    Radbas::TSJS::Context.from(ctx).load_module(String.new(name), attributes)
   rescue
     Pointer(Void).null
   end
@@ -105,9 +105,9 @@ end
 
 # Import attribute check (`JSModuleCheckSupportedImportAttributes`): only
 # `{ type: "json" }` is supported.
-fun __tsjs_module_check_attributes(ctx : LibQuickJS::JSContext, opaque : Void*, attributes : LibQuickJS::JSValue) : LibC::Int
+fun __tsjs_module_check_attributes(ctx : Radbas::TSJS::LibQuickJS::JSContext, opaque : Void*, attributes : Radbas::TSJS::LibQuickJS::JSValue) : LibC::Int
   begin
-    TSJS::Context.from(ctx).check_import_attributes(attributes)
+    Radbas::TSJS::Context.from(ctx).check_import_attributes(attributes)
   rescue
     -1
   end

@@ -1,12 +1,12 @@
 require "./spec_helper"
 
 private def run_ts(code : String, filename = "inline.ts")
-  with_context { |ctx| ctx.eval(TSJS.transform(code, filename), filename) }
+  with_context { |ctx| ctx.eval(Radbas::TSJS.transform(code, filename), filename) }
 end
 
-describe "TSJS.transform" do
+describe "Radbas::TSJS.transform" do
   it "removes types" do
-    TSJS.transform("const x: number = 1;\nexport default x as number;\n", "a.ts")
+    Radbas::TSJS.transform("const x: number = 1;\nexport default x as number;\n", "a.ts")
       .should eq("const x = 1;\nexport default x ;\n")
   end
 
@@ -22,7 +22,7 @@ describe "TSJS.transform" do
     end
 
     it "allows ambient declarations" do
-      TSJS.transform(<<-TS, "ambient.ts").strip.should eq("export const x = 1;")
+      Radbas::TSJS.transform(<<-TS, "ambient.ts").strip.should eq("export const x = 1;")
         declare enum Color { Red }
         declare const enum Flag { A = 1 }
         declare namespace Env { const debug: boolean; enum E { A } }
@@ -91,21 +91,21 @@ describe "TSJS.transform" do
   # generate code for these, or remove a namespace with values.
   describe "non-erasable syntax" do
     it "rejects enums" do
-      error = expect_raises(TSJS::SyntaxError, /enums aren't erasable TypeScript and aren't supported/) do
-        TSJS.transform("const a = 1;\nexport enum Color { Red }\n", "enum.ts")
+      error = expect_raises(Radbas::TSJS::SyntaxError, /enums aren't erasable TypeScript and aren't supported/) do
+        Radbas::TSJS.transform("const a = 1;\nexport enum Color { Red }\n", "enum.ts")
       end
       error.line.should eq(2)
       error.column.should eq(8)
-      expect_raises(TSJS::SyntaxError, /enums aren't erasable/) { TSJS.transform("const enum Flag { A = 1 }", "const_enum.ts") }
+      expect_raises(Radbas::TSJS::SyntaxError, /enums aren't erasable/) { Radbas::TSJS.transform("const enum Flag { A = 1 }", "const_enum.ts") }
     end
 
     it "rejects parameter properties" do
-      error = expect_raises(TSJS::SyntaxError, /parameter properties aren't erasable/) do
-        TSJS.transform("class P {\n  constructor(readonly x: number, private y = 2) {}\n}\n", "props.ts")
+      error = expect_raises(Radbas::TSJS::SyntaxError, /parameter properties aren't erasable/) do
+        Radbas::TSJS.transform("class P {\n  constructor(readonly x: number, private y = 2) {}\n}\n", "props.ts")
       end
       error.line.should eq(2)
       error.column.should eq(15)
-      expect_raises(TSJS::SyntaxError, /parameter properties/) { TSJS.transform("class Q extends P { constructor(override y = 1) { super() } }", "o.ts") }
+      expect_raises(Radbas::TSJS::SyntaxError, /parameter properties/) { Radbas::TSJS.transform("class Q extends P { constructor(override y = 1) { super() } }", "o.ts") }
     end
 
     it "allows modifiers outside parameter properties" do
@@ -117,19 +117,19 @@ describe "TSJS.transform" do
     end
 
     it "rejects namespaces with runtime code" do
-      error = expect_raises(TSJS::SyntaxError, /namespaces with runtime code aren't erasable/) do
-        TSJS.transform("const a = 1;\nexport namespace Geo { export const pi = 3 }\n", "geo.ts")
+      error = expect_raises(Radbas::TSJS::SyntaxError, /namespaces with runtime code aren't erasable/) do
+        Radbas::TSJS.transform("const a = 1;\nexport namespace Geo { export const pi = 3 }\n", "geo.ts")
       end
       error.line.should eq(2)
       error.column.should eq(8)
-      expect_raises(TSJS::SyntaxError, /namespaces with runtime code/) do
-        TSJS.transform("namespace N { const hidden = 1 }", "unexported.ts")
+      expect_raises(Radbas::TSJS::SyntaxError, /namespaces with runtime code/) do
+        Radbas::TSJS.transform("namespace N { const hidden = 1 }", "unexported.ts")
       end
-      expect_raises(TSJS::SyntaxError, /namespaces with runtime code/) do
-        TSJS.transform("namespace A { export namespace B { export function f() {} } }", "nested.ts")
+      expect_raises(Radbas::TSJS::SyntaxError, /namespaces with runtime code/) do
+        Radbas::TSJS.transform("namespace A { export namespace B { export function f() {} } }", "nested.ts")
       end
-      expect_raises(TSJS::SyntaxError, /enums aren't erasable/) do
-        TSJS.transform("module M { export enum E { A } }", "module.ts")
+      expect_raises(Radbas::TSJS::SyntaxError, /enums aren't erasable/) do
+        Radbas::TSJS.transform("module M { export enum E { A } }", "module.ts")
       end
     end
 
@@ -140,9 +140,9 @@ describe "TSJS.transform" do
         "export import A = N.B;"       => /`import x = …` aliases/,
         "const x = 1;\nexport = x;"    => /`export =` assignments aren't erasable/,
       }.each do |source, message|
-        expect_raises(TSJS::SyntaxError, message) { TSJS.transform(source, "alias.ts") }
+        expect_raises(Radbas::TSJS::SyntaxError, message) { Radbas::TSJS.transform(source, "alias.ts") }
       end
-      TSJS.transform(%(import type X = require("x");\nexport const y = 1;), "type_alias.ts").should contain("export const y = 1;")
+      Radbas::TSJS.transform(%(import type X = require("x");\nexport const y = 1;), "type_alias.ts").should contain("export const y = 1;")
     end
   end
 
@@ -165,13 +165,13 @@ describe "TSJS.transform" do
           "main.ts"  => %(import { T } from "./types.ts";\nconst x: T = 1;\nexport default x;),
           "types.ts" => "export type T = number;",
         })
-        expect_raises(TSJS::ScriptError, /Could not find export 'T' in module 'types.ts'/) { ctx.import("main.ts") }
+        expect_raises(Radbas::TSJS::ScriptError, /Could not find export 'T' in module 'types.ts'/) { ctx.import("main.ts") }
       end
     end
   end
 
   it "raises SyntaxError with line and column" do
-    error = expect_raises(TSJS::SyntaxError) { TSJS.transform("const a = 1;\nconst value: = 1;\n", "parse.ts") }
+    error = expect_raises(Radbas::TSJS::SyntaxError) { Radbas::TSJS.transform("const a = 1;\nconst value: = 1;\n", "parse.ts") }
     error.filename.should eq("parse.ts")
     error.line.should eq(2)
     error.column.should eq(14)
@@ -180,9 +180,9 @@ describe "TSJS.transform" do
   end
 
   it "uses the filename only to name the source in errors" do
-    TSJS.transform("const x: number = 1;", "a.tsx").should eq("const x = 1;")
-    expect_raises(TSJS::SyntaxError, "a.tsx:1:22: Unexpected token, expected \">\"") do
-      TSJS.transform("const element = <div />;", "a.tsx")
+    Radbas::TSJS.transform("const x: number = 1;", "a.tsx").should eq("const x = 1;")
+    expect_raises(Radbas::TSJS::SyntaxError, "a.tsx:1:22: Unexpected token, expected \">\"") do
+      Radbas::TSJS.transform("const element = <div />;", "a.tsx")
     end
   end
 
@@ -201,7 +201,7 @@ describe "TSJS.transform" do
         };
         TS
       mod = ctx.import("flows/fail.ts")
-      error = expect_raises(TSJS::ScriptError, "Error: x/1") { ctx.call(mod, "default", [{"name" => "x"}, {"level" => 1}]) }
+      error = expect_raises(Radbas::TSJS::ScriptError, "Error: x/1") { ctx.call(mod, "default", [{"name" => "x"}, {"level" => 1}]) }
       error.stack.not_nil!.should contain("flows/fail.ts:9:")
     end
   end
@@ -215,7 +215,7 @@ describe "TSJS.transform" do
 
   it "caches transforms of module sources" do
     source = "export default (): string => 'cached #{Random.new.hex(8)}';"
-    before = TSJS.transform_cache.size
+    before = Radbas::TSJS.transform_cache.size
     with_runtime do |runtime|
       2.times do
         runtime.with_context do |ctx|
@@ -224,13 +224,13 @@ describe "TSJS.transform" do
         end
       end
     end
-    TSJS.transform_cache.size.should eq(before + 1)
+    Radbas::TSJS.transform_cache.size.should eq(before + 1)
   end
 
   it "reports a TypeScript syntax error in an imported module" do
     with_context do |ctx|
       serve(ctx, {"main.ts" => %(import "./bad.ts";), "bad.ts" => "const a = 1;\nconst value: = 1;\n"})
-      error = expect_raises(TSJS::SyntaxError) { ctx.import("main.ts") }
+      error = expect_raises(Radbas::TSJS::SyntaxError) { ctx.import("main.ts") }
       error.filename.should eq("bad.ts")
       error.line.should eq(2)
       error.column.should eq(14)
@@ -240,31 +240,31 @@ describe "TSJS.transform" do
   it "runs transforms from many fibers" do
     done = Channel(String).new
     8.times do |i|
-      spawn { done.send(TSJS.transform("const v#{i}: number = #{i};", "f#{i}.ts")) }
+      spawn { done.send(Radbas::TSJS.transform("const v#{i}: number = #{i};", "f#{i}.ts")) }
     end
     results = Array.new(8) { done.receive }
     results.sort.should eq((0...8).map { |i| "const v#{i} = #{i};" }.sort!)
   end
 end
 
-describe "TSJS.check" do
+describe "Radbas::TSJS.check" do
   it "returns the JavaScript" do
-    TSJS.check("export const x: number = 1;", "ok.ts").should eq("export const x = 1;")
+    Radbas::TSJS.check("export const x: number = 1;", "ok.ts").should eq("export const x = 1;")
   end
 
   it "doesn't resolve imports" do
-    TSJS.check(%(import { x } from "radbas";\nimport y from "/abs.json" with { type: "json" };\nexport const z = x + y;), "ok.ts")
+    Radbas::TSJS.check(%(import { x } from "radbas";\nimport y from "/abs.json" with { type: "json" };\nexport const z = x + y;), "ok.ts")
       .should contain(%(from "radbas"))
   end
 
   it "reports syntax errors that Sucrase lets through" do
-    error = expect_raises(TSJS::SyntaxError) { TSJS.check("let a = 1;\nlet a = 2;\n", "dup.ts") }
+    error = expect_raises(Radbas::TSJS::SyntaxError) { Radbas::TSJS.check("let a = 1;\nlet a = 2;\n", "dup.ts") }
     error.filename.should eq("dup.ts")
     error.line.should eq(2)
   end
 
   it "reports Sucrase's syntax errors" do
-    expect_raises(TSJS::SyntaxError, "parse.ts:1:14") { TSJS.check("const value: = 1;\n", "parse.ts") }
+    expect_raises(Radbas::TSJS::SyntaxError, "parse.ts:1:14") { Radbas::TSJS.check("const value: = 1;\n", "parse.ts") }
   end
 end
 
@@ -276,8 +276,8 @@ describe "libtsjs test_runtime.c" do
 
   it "persistent_set / persistent_get (within one context)" do
     with_context do |ctx|
-      ctx.eval(TSJS.transform("globalThis.answer = 40 + 2;\n", "persist.ts"))
-      ctx.eval(TSJS.transform("answer;\n", "persist.ts")).should eq(42)
+      ctx.eval(Radbas::TSJS.transform("globalThis.answer = 40 + 2;\n", "persist.ts"))
+      ctx.eval(Radbas::TSJS.transform("answer;\n", "persist.ts")).should eq(42)
     end
   end
 
@@ -321,7 +321,7 @@ describe "libtsjs test_runtime.c" do
   end
 
   it "parse_error" do
-    expect_raises(TSJS::SyntaxError, /parse\.ts/) { run_ts("const value: = 1;\n", "parse.ts") }
+    expect_raises(Radbas::TSJS::SyntaxError, /parse\.ts/) { run_ts("const value: = 1;\n", "parse.ts") }
   end
 
   it "promise_completion (awaited here; libtsjs rejected it)" do
@@ -329,23 +329,23 @@ describe "libtsjs test_runtime.c" do
   end
 
   it "exception" do
-    expect_raises(TSJS::ScriptError, /boom/) { run_ts("throw new Error('boom');\n", "bad.ts") }
+    expect_raises(Radbas::TSJS::ScriptError, /boom/) { run_ts("throw new Error('boom');\n", "bad.ts") }
   end
 
   it "tsx_rejected" do
-    expect_raises(TSJS::SyntaxError, /component\.tsx/) { run_ts("const element = <div />;\n", "component.tsx") }
+    expect_raises(Radbas::TSJS::SyntaxError, /component\.tsx/) { run_ts("const element = <div />;\n", "component.tsx") }
   end
 
   it "timeout" do
     with_context(timeout: 10.milliseconds) do |ctx|
-      expect_raises(TSJS::TimeoutError) { ctx.eval(TSJS.transform("for (;;) {}\n", "timeout.ts")) }
+      expect_raises(Radbas::TSJS::TimeoutError) { ctx.eval(Radbas::TSJS.transform("for (;;) {}\n", "timeout.ts")) }
     end
   end
 
   it "escape_check" do
     with_context do |ctx|
       serve(ctx, {"escape.ts" => "import leak from '../outside-zone/leak.ts';\nleak;\n", "outside-zone/leak.ts" => "export default 1;\n"})
-      expect_raises(TSJS::ModuleNotFoundError) { ctx.import("escape.ts") }
+      expect_raises(Radbas::TSJS::ModuleNotFoundError) { ctx.import("escape.ts") }
     end
   end
 

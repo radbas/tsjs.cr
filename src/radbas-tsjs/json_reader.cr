@@ -1,6 +1,6 @@
 require "json"
 
-module TSJS
+module Radbas::TSJS
   # :nodoc:
   module JSONReader
     # Like `JSON.parse`, but integers outside the Int64 range become Float64

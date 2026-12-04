@@ -1,4 +1,4 @@
-module TSJS
+module Radbas::TSJS
   # Memory statistics of a runtime (`JS_ComputeMemoryUsage`).
   record MemoryUsage,
     malloc_size : Int64,
@@ -18,7 +18,7 @@ module TSJS
   # second `#with_context` while one is running raises `BusyError`.
   #
   # ```
-  # runtime = TSJS::Runtime.new(memory_limit: 64.megabytes)
+  # runtime = Radbas::TSJS::Runtime.new(memory_limit: 64.megabytes)
   # runtime.with_context(timeout: 5.seconds) { |ctx| ctx.eval("1 + 1") } # => 2
   # runtime.close
   # ```
@@ -31,7 +31,7 @@ module TSJS
       Discarding
     end
 
-    Log = ::Log.for("tsjs")
+    Log = ::Log.for("radbas.tsjs")
 
     # At most this many leftover promise jobs are discarded after a run.
     MAX_DISCARDED_JOBS = 100_000
@@ -49,7 +49,7 @@ module TSJS
 
     # Receives promise rejections that no handler caught by the end of a run.
     # They don't fail the run. Without a hook they are logged as warnings
-    # (`Log` source "tsjs").
+    # (`Log` source "radbas.tsjs").
     property on_unhandled_rejection : Proc(Error, Nil)?
 
     # The context of the running `#with_context` block. Holding it here keeps
@@ -172,7 +172,7 @@ module TSJS
     # engine there could race with a run. A runtime without `#close` leaks.
     def finalize
       return if @closed
-      Crystal::System.print_error("tsjs: a TSJS::Runtime was garbage-collected without #close; its engine memory is leaked\n")
+      Crystal::System.print_error("radbas-tsjs: a Radbas::TSJS::Runtime was garbage-collected without #close; its engine memory is leaked\n")
     end
 
     # Called by the engine's interrupt handler while JavaScript runs. Must not
@@ -243,9 +243,9 @@ end
 
 # Interrupt handler (`JSInterruptHandler`). Polled by the engine while
 # JavaScript runs; a non-zero result throws an uncatchable "interrupted" error.
-fun __tsjs_interrupt_handler(ctx : LibQuickJS::JSContext, opaque : Void*) : LibC::Int
+fun __tsjs_interrupt_handler(ctx : Radbas::TSJS::LibQuickJS::JSContext, opaque : Void*) : LibC::Int
   begin
-    Box(TSJS::Runtime).unbox(opaque).interrupt? ? 1 : 0
+    Box(Radbas::TSJS::Runtime).unbox(opaque).interrupt? ? 1 : 0
   rescue
     1
   end

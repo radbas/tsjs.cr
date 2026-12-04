@@ -1,5 +1,6 @@
-name: tsjs
+name: radbas-tsjs
 version: 0.1.0
+repository: https://github.com/radbas/tsjs.cr
 
 authors:
   - Johannes Rabausch <mail@jrabausch.de>

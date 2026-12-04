@@ -1,5 +1,5 @@
 # Prints the linked QuickJS-ng version. CI builds this with --static to prove
 # that the shard links statically (glibc and musl).
-require "../src/tsjs"
+require "../src/radbas-tsjs"
 
-puts TSJS.quickjs_version
+puts Radbas::TSJS.quickjs_version
