@@ -6,7 +6,11 @@ var __getOwnPropNames = Object.getOwnPropertyNames;
 var __getProtoOf = Object.getPrototypeOf;
 var __hasOwnProp = Object.prototype.hasOwnProperty;
 var __commonJS = (cb, mod) => function __require() {
-  return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+  try {
+    return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+  } catch (e) {
+    throw mod = 0, e;
+  }
 };
 var __copyProps = (to, from, except, desc) => {
   if (from && typeof from === "object" || typeof from === "function") {
@@ -29,7 +33,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 var require_util = __commonJS({
   "node_modules/ts-interface-checker/dist/util.js"(exports) {
     "use strict";
-    var __extends = exports && exports.__extends || /* @__PURE__ */ function() {
+    var __extends = exports && exports.__extends || /* @__PURE__ */ (function() {
       var extendStatics = function(d, b) {
         extendStatics = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(d2, b2) {
           d2.__proto__ = b2;
@@ -45,12 +49,12 @@ var require_util = __commonJS({
         }
         d.prototype = b === null ? Object.create(b) : (__.prototype = b.prototype, new __());
       };
-    }();
+    })();
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.DetailContext = exports.NoopContext = exports.VError = void 0;
     var VError = (
       /** @class */
-      function(_super) {
+      (function(_super) {
         __extends(VError2, _super);
         function VError2(path, message) {
           var _this = _super.call(this, message) || this;
@@ -59,12 +63,12 @@ var require_util = __commonJS({
           return _this;
         }
         return VError2;
-      }(Error)
+      })(Error)
     );
     exports.VError = VError;
     var NoopContext = (
       /** @class */
-      function() {
+      (function() {
         function NoopContext2() {
         }
         NoopContext2.prototype.fail = function(relPath, message, score) {
@@ -79,12 +83,12 @@ var require_util = __commonJS({
         NoopContext2.prototype.resolveUnion = function(ur) {
         };
         return NoopContext2;
-      }()
+      })()
     );
     exports.NoopContext = NoopContext;
     var DetailContext = (
       /** @class */
-      function() {
+      (function() {
         function DetailContext2() {
           this._propNames = [""];
           this._messages = [null];
@@ -146,12 +150,12 @@ var require_util = __commonJS({
           return detail;
         };
         return DetailContext2;
-      }()
+      })()
     );
     exports.DetailContext = DetailContext;
     var DetailUnionResolver = (
       /** @class */
-      function() {
+      (function() {
         function DetailUnionResolver2() {
           this.contexts = [];
         }
@@ -161,7 +165,7 @@ var require_util = __commonJS({
           return ctx;
         };
         return DetailUnionResolver2;
-      }()
+      })()
     );
   }
 });
@@ -170,7 +174,7 @@ var require_util = __commonJS({
 var require_types = __commonJS({
   "node_modules/ts-interface-checker/dist/types.js"(exports) {
     "use strict";
-    var __extends = exports && exports.__extends || /* @__PURE__ */ function() {
+    var __extends = exports && exports.__extends || /* @__PURE__ */ (function() {
       var extendStatics = function(d, b) {
         extendStatics = Object.setPrototypeOf || { __proto__: [] } instanceof Array && function(d2, b2) {
           d2.__proto__ = b2;
@@ -186,17 +190,17 @@ var require_types = __commonJS({
         }
         d.prototype = b === null ? Object.create(b) : (__.prototype = b.prototype, new __());
       };
-    }();
+    })();
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.basicTypes = exports.BasicType = exports.TParamList = exports.TParam = exports.param = exports.TFunc = exports.func = exports.TProp = exports.TOptional = exports.opt = exports.TIface = exports.iface = exports.TEnumLiteral = exports.enumlit = exports.TEnumType = exports.enumtype = exports.TIntersection = exports.intersection = exports.TUnion = exports.union = exports.TTuple = exports.tuple = exports.TArray = exports.array = exports.TLiteral = exports.lit = exports.TName = exports.name = exports.TType = void 0;
     var util_1 = require_util();
     var TType = (
       /** @class */
-      /* @__PURE__ */ function() {
+      /* @__PURE__ */ (function() {
         function TType2() {
         }
         return TType2;
-      }()
+      })()
     );
     exports.TType = TType;
     function parseSpec(typeSpec) {
@@ -215,7 +219,7 @@ var require_types = __commonJS({
     exports.name = name;
     var TName = (
       /** @class */
-      function(_super) {
+      (function(_super) {
         __extends(TName2, _super);
         function TName2(name2) {
           var _this = _super.call(this) || this;
@@ -235,7 +239,7 @@ var require_types = __commonJS({
           };
         };
         return TName2;
-      }(TType)
+      })(TType)
     );
     exports.TName = TName;
     function lit2(value) {
@@ -244,7 +248,7 @@ var require_types = __commonJS({
     exports.lit = lit2;
     var TLiteral = (
       /** @class */
-      function(_super) {
+      (function(_super) {
         __extends(TLiteral2, _super);
         function TLiteral2(value) {
           var _this = _super.call(this) || this;
@@ -260,7 +264,7 @@ var require_types = __commonJS({
           };
         };
         return TLiteral2;
-      }(TType)
+      })(TType)
     );
     exports.TLiteral = TLiteral;
     function array2(typeSpec) {
@@ -269,7 +273,7 @@ var require_types = __commonJS({
     exports.array = array2;
     var TArray = (
       /** @class */
-      function(_super) {
+      (function(_super) {
         __extends(TArray2, _super);
         function TArray2(ttype) {
           var _this = _super.call(this) || this;
@@ -292,7 +296,7 @@ var require_types = __commonJS({
           };
         };
         return TArray2;
-      }(TType)
+      })(TType)
     );
     exports.TArray = TArray;
     function tuple() {
@@ -307,7 +311,7 @@ var require_types = __commonJS({
     exports.tuple = tuple;
     var TTuple = (
       /** @class */
-      function(_super) {
+      (function(_super) {
         __extends(TTuple2, _super);
         function TTuple2(ttypes) {
           var _this = _super.call(this) || this;
@@ -341,7 +345,7 @@ var require_types = __commonJS({
           };
         };
         return TTuple2;
-      }(TType)
+      })(TType)
     );
     exports.TTuple = TTuple;
     function union2() {
@@ -356,7 +360,7 @@ var require_types = __commonJS({
     exports.union = union2;
     var TUnion = (
       /** @class */
-      function(_super) {
+      (function(_super) {
         __extends(TUnion2, _super);
         function TUnion2(ttypes) {
           var _this = _super.call(this) || this;
@@ -395,7 +399,7 @@ var require_types = __commonJS({
           };
         };
         return TUnion2;
-      }(TType)
+      })(TType)
     );
     exports.TUnion = TUnion;
     function intersection() {
@@ -410,7 +414,7 @@ var require_types = __commonJS({
     exports.intersection = intersection;
     var TIntersection = (
       /** @class */
-      function(_super) {
+      (function(_super) {
         __extends(TIntersection2, _super);
         function TIntersection2(ttypes) {
           var _this = _super.call(this) || this;
@@ -433,7 +437,7 @@ var require_types = __commonJS({
           };
         };
         return TIntersection2;
-      }(TType)
+      })(TType)
     );
     exports.TIntersection = TIntersection;
     function enumtype(values) {
@@ -442,7 +446,7 @@ var require_types = __commonJS({
     exports.enumtype = enumtype;
     var TEnumType = (
       /** @class */
-      function(_super) {
+      (function(_super) {
         __extends(TEnumType2, _super);
         function TEnumType2(members) {
           var _this = _super.call(this) || this;
@@ -461,7 +465,7 @@ var require_types = __commonJS({
           };
         };
         return TEnumType2;
-      }(TType)
+      })(TType)
     );
     exports.TEnumType = TEnumType;
     function enumlit(name2, prop) {
@@ -470,7 +474,7 @@ var require_types = __commonJS({
     exports.enumlit = enumlit;
     var TEnumLiteral = (
       /** @class */
-      function(_super) {
+      (function(_super) {
         __extends(TEnumLiteral2, _super);
         function TEnumLiteral2(enumName, prop) {
           var _this = _super.call(this) || this;
@@ -494,7 +498,7 @@ var require_types = __commonJS({
           };
         };
         return TEnumLiteral2;
-      }(TType)
+      })(TType)
     );
     exports.TEnumLiteral = TEnumLiteral;
     function makeIfaceProps(props) {
@@ -511,7 +515,7 @@ var require_types = __commonJS({
     exports.iface = iface2;
     var TIface = (
       /** @class */
-      function(_super) {
+      (function(_super) {
         __extends(TIface2, _super);
         function TIface2(bases, props) {
           var _this = _super.call(this) || this;
@@ -582,7 +586,7 @@ var require_types = __commonJS({
           };
         };
         return TIface2;
-      }(TType)
+      })(TType)
     );
     exports.TIface = TIface;
     function opt2(typeSpec) {
@@ -591,7 +595,7 @@ var require_types = __commonJS({
     exports.opt = opt2;
     var TOptional = (
       /** @class */
-      function(_super) {
+      (function(_super) {
         __extends(TOptional2, _super);
         function TOptional2(ttype) {
           var _this = _super.call(this) || this;
@@ -605,19 +609,19 @@ var require_types = __commonJS({
           };
         };
         return TOptional2;
-      }(TType)
+      })(TType)
     );
     exports.TOptional = TOptional;
     var TProp = (
       /** @class */
-      /* @__PURE__ */ function() {
+      /* @__PURE__ */ (function() {
         function TProp2(name2, ttype, isOpt) {
           this.name = name2;
           this.ttype = ttype;
           this.isOpt = isOpt;
         }
         return TProp2;
-      }()
+      })()
     );
     exports.TProp = TProp;
     function func(resultSpec) {
@@ -630,7 +634,7 @@ var require_types = __commonJS({
     exports.func = func;
     var TFunc = (
       /** @class */
-      function(_super) {
+      (function(_super) {
         __extends(TFunc2, _super);
         function TFunc2(paramList, result) {
           var _this = _super.call(this) || this;
@@ -644,7 +648,7 @@ var require_types = __commonJS({
           };
         };
         return TFunc2;
-      }(TType)
+      })(TType)
     );
     exports.TFunc = TFunc;
     function param(name2, typeSpec, isOpt) {
@@ -653,19 +657,19 @@ var require_types = __commonJS({
     exports.param = param;
     var TParam = (
       /** @class */
-      /* @__PURE__ */ function() {
+      /* @__PURE__ */ (function() {
         function TParam2(name2, ttype, isOpt) {
           this.name = name2;
           this.ttype = ttype;
           this.isOpt = isOpt;
         }
         return TParam2;
-      }()
+      })()
     );
     exports.TParam = TParam;
     var TParamList = (
       /** @class */
-      function(_super) {
+      (function(_super) {
         __extends(TParamList2, _super);
         function TParamList2(params) {
           var _this = _super.call(this) || this;
@@ -711,12 +715,12 @@ var require_types = __commonJS({
           };
         };
         return TParamList2;
-      }(TType)
+      })(TType)
     );
     exports.TParamList = TParamList;
     var BasicType = (
       /** @class */
-      function(_super) {
+      (function(_super) {
         __extends(BasicType2, _super);
         function BasicType2(validator, message) {
           var _this = _super.call(this) || this;
@@ -731,7 +735,7 @@ var require_types = __commonJS({
           };
         };
         return BasicType2;
-      }(TType)
+      })(TType)
     );
     exports.BasicType = BasicType;
     exports.basicTypes = {
@@ -928,7 +932,7 @@ var require_dist = __commonJS({
     exports.createCheckers = createCheckers2;
     var Checker = (
       /** @class */
-      function() {
+      (function() {
         function Checker2(suite, ttype, _path) {
           if (_path === void 0) {
             _path = "value";
@@ -1025,7 +1029,7 @@ var require_dist = __commonJS({
           return ttype;
         };
         return Checker2;
-      }()
+      })()
     );
     exports.Checker = Checker;
   }
@@ -1041,7 +1045,7 @@ var require_build = __commonJS({
     var CR = "\r";
     var LinesAndColumns2 = (
       /** @class */
-      function() {
+      (function() {
         function LinesAndColumns3(string) {
           this.string = string;
           var offsets = [0];
@@ -1093,7 +1097,7 @@ var require_build = __commonJS({
           return nextOffset - offset;
         };
         return LinesAndColumns3;
-      }()
+      })()
     );
     exports.LinesAndColumns = LinesAndColumns2;
     exports["default"] = LinesAndColumns2;
