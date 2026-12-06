@@ -17,7 +17,7 @@ modules come from a resolver callback.
 dependencies:
   radbas-tsjs:
     github: radbas/tsjs.cr
-    version: ~> 0.1
+    version: ~> 0.2
 ```
 
 `shards install` compiles the vendored engine (`make -C ext` as postinstall),
