@@ -169,4 +169,35 @@ module Radbas::TSJS::QJS
   def self.module?(v : JSValue) : Bool
     value_get_tag(v) == LibQuickJS::JS_TAG_MODULE
   end
+
+  # --- conveniences (not in quickjs.h) ----------------------------------------------
+
+  # `String(value)`; nil if that throws (the exception is cleared).
+  def self.to_s?(ctx : JSContext, value : JSValue) : String?
+    len = uninitialized LibC::SizeT
+    ptr = to_cstring_len(ctx, pointerof(len), value)
+    if ptr.null?
+      clear_exception(ctx)
+      return
+    end
+    String.new(ptr, len).tap { LibQuickJS.JS_FreeCString(ctx, ptr) }
+  end
+
+  # `String(object[name])`; nil if it is undefined or reading it throws.
+  def self.string_property?(ctx : JSContext, object : JSValue, name : String) : String?
+    value = LibQuickJS.JS_GetPropertyStr(ctx, object, name)
+    if exception?(value)
+      clear_exception(ctx)
+      return
+    end
+    begin
+      undefined?(value) ? nil : to_s?(ctx, value)
+    ensure
+      LibQuickJS.JS_FreeValue(ctx, value)
+    end
+  end
+
+  def self.clear_exception(ctx : JSContext) : Nil
+    LibQuickJS.JS_FreeValue(ctx, LibQuickJS.JS_GetException(ctx))
+  end
 end

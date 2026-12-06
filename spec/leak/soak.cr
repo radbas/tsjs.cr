@@ -68,8 +68,8 @@ results = [] of Bool
 # Create the transformer (compiles the Sucrase bundle) before measuring.
 Radbas::TSJS.transform("warm: number", "warm.ts")
 
-results << Soak.run("runtime new/close", iterations.call(5_000)) do
-  Radbas::TSJS::Runtime.new.close
+results << Soak.run("context create/free", iterations.call(20_000)) do
+  Radbas::TSJS::Runtime.new.with_context { }
 end
 
 runtime = Radbas::TSJS::Runtime.new(memory_limit: 16 * 1024 * 1024)
@@ -135,6 +135,15 @@ results << Soak.run("unhandled rejections + leftover jobs", iterations.call(50_0
   end
 end
 
+results << Soak.run("cancelled runs", iterations.call(20_000)) do
+  token = Radbas::TSJS::CancelToken.new
+  token.cancel
+  runtime.with_context(cancel: token) do |ctx|
+    ctx.eval("1")
+  rescue Radbas::TSJS::CancelledError
+  end
+end
+
 results << Soak.run("timeouts", iterations.call(2_000)) do
   runtime.with_context(timeout: 1.millisecond) do |ctx|
     ctx.eval("for (;;) {}")
@@ -171,7 +180,5 @@ results << Soak.run("check + syntax errors", iterations.call(10_000)) do
   rescue Radbas::TSJS::SyntaxError
   end
 end
-
-runtime.close
 
 exit(results.all? ? 0 : 1)

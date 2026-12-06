@@ -182,6 +182,7 @@ module Radbas::TSJS
     fun JS_HasException(ctx : JSContext) : Bool
     fun JS_NewError(ctx : JSContext) : JSValue
     fun JS_SetUncatchableError(ctx : JSContext, val : JSValue) : Void
+    fun JS_IsUncatchableError(val : JSValue) : Bool
 
     # --- eval, call, modules -------------------------------------------------------------
 

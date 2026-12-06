@@ -117,6 +117,14 @@ describe Radbas::TSJS::Context do
       end
     end
 
+    it "reports the memory usage of its own heap" do
+      with_context(memory_limit: 32 * 1024 * 1024) do |ctx|
+        usage = ctx.memory_usage
+        usage.malloc_limit.should eq(32 * 1024 * 1024)
+        usage.malloc_size.should be > 0
+      end
+    end
+
     it "offers no host APIs" do
       with_context do |ctx|
         ctx.eval("[typeof require, typeof process, typeof setTimeout, typeof fetch, typeof std, typeof os]")

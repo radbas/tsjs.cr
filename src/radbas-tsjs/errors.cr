@@ -42,33 +42,47 @@ module Radbas::TSJS
     end
   end
 
-  # The time budget of `Runtime#with_context` was exceeded.
+  # The stack limit was hit. Scripts can catch it as a `RangeError`, and can
+  # throw an identical one themselves, so it is a `ScriptError` like any
+  # other: it tells what the script did, not that the host failed.
+  class StackOverflowError < ScriptError
+    def initialize(stack : String? = nil)
+      super("RangeError", "Maximum call stack size exceeded", stack)
+    end
+  end
+
+  # Fails a host function with a message that scripts may see.
+  #
+  # Raised in a host function (or module loader), scripts get an `Error`
+  # named `HostError` with this message. Every other exception that isn't a
+  # `Radbas::TSJS::Error` reaches scripts as `HostError: internal error`: its
+  # message may hold internal details. Uncaught, it surfaces in Crystal as a
+  # `HostError` whose `cause` is the original exception.
+  class HostError < ScriptError
+    def initialize(message : String, cause : Exception? = nil)
+      super("HostError", message, nil, cause)
+    end
+  end
+
+  # The time budget of the run was exceeded, or a TypeScript transform took
+  # too long.
   class TimeoutError < Error
     def initialize(message = "time budget exceeded")
       super
     end
   end
 
-  # `Runtime#cancel` stopped the run.
+  # The run's `CancelToken` was cancelled.
   class CancelledError < Error
     def initialize(message = "run was cancelled")
       super
     end
   end
 
-  # The runtime's memory limit was hit.
+  # The memory limit was hit. Scripts can't catch it.
   class MemoryError < Error
     def initialize(message = "memory limit exceeded")
       super
-    end
-  end
-
-  # The runtime's stack limit was hit.
-  class StackOverflowError < Error
-    getter stack : String?
-
-    def initialize(message = "maximum call stack size exceeded", @stack : String? = nil)
-      super(message)
     end
   end
 
@@ -92,8 +106,13 @@ module Radbas::TSJS
   class ConversionError < Error
   end
 
-  # The runtime is already running a context (possibly in another fiber), or
-  # was closed.
-  class BusyError < Error
+  # A TypeScript source is larger than `Radbas::TSJS.max_source_size`.
+  class SourceTooLargeError < Error
+  end
+
+  # The API was used in a way it doesn't support: a context used outside its
+  # `Runtime#with_context` block or from another fiber, a TypeScript module
+  # in a runtime without a transform, a setting changed too late.
+  class UsageError < Error
   end
 end

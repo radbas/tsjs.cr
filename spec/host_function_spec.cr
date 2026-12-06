@@ -35,23 +35,58 @@ describe "host functions" do
     end
   end
 
-  it "turns a Crystal exception into a catchable JavaScript Error" do
+  it "turns a Crystal exception into a catchable JavaScript Error without its message" do
     with_context do |ctx|
-      ctx.define_function("__host_fail") { |_args| raise ArgumentError.new("bad input") }
+      ctx.define_function("__host_fail") { |_args| raise IO::Error.new("connect to postgres://app:secret@db/prod failed") }
       ctx.eval("try { __host_fail() } catch (e) { [e instanceof Error, e.name, e.message] }")
-        .should eq(JSON.parse(%([true, "HostError", "bad input"])))
+        .should eq(JSON.parse(%([true, "HostError", "internal error"])))
     end
   end
 
-  it "raises a ScriptError with the original exception as cause when uncaught" do
+  it "shows scripts the message of a HostError" do
+    with_context do |ctx|
+      ctx.define_function("__host_fail") { |_args| raise Radbas::TSJS::HostError.new("unknown recipient") }
+      ctx.eval("try { __host_fail() } catch (e) { e.name + ': ' + e.message }").should eq("HostError: unknown recipient")
+      error = expect_raises(Radbas::TSJS::HostError, "HostError: unknown recipient") { ctx.eval("__host_fail()") }
+      error.cause.should be_nil
+    end
+  end
+
+  it "raises a HostError with the original exception as cause when uncaught" do
     with_context do |ctx|
       ctx.define_function("__host_fail") { |_args| raise ArgumentError.new("bad input") }
-      error = expect_raises(Radbas::TSJS::ScriptError, "HostError: bad input") { ctx.eval("function f() { __host_fail() }\nf()") }
+      error = expect_raises(Radbas::TSJS::HostError, "HostError: internal error") { ctx.eval("function f() { __host_fail() }\nf()") }
       error.cause.should be_a(ArgumentError)
+      error.cause.try(&.message).should eq("bad input")
 
       ctx.eval("async function g() { await null; __host_fail() }")
-      error = expect_raises(Radbas::TSJS::ScriptError, "HostError: bad input") { ctx.call("g") }
+      error = expect_raises(Radbas::TSJS::HostError, "HostError: internal error") { ctx.call("g") }
       error.cause.should be_a(ArgumentError)
+    end
+  end
+
+  it "maps only the latest thrown error back to its exception" do
+    with_context do |ctx|
+      ctx.define_function("__host_fail") { |args| raise ArgumentError.new(args[0].as_s) }
+      error = expect_raises(Radbas::TSJS::ScriptError, "HostError: internal error") do
+        ctx.eval("let first; try { __host_fail('a') } catch (e) { first = e }\ntry { __host_fail('b') } catch {}\nthrow first")
+      end
+      error.cause.should be_nil
+      error = expect_raises(Radbas::TSJS::HostError) { ctx.eval("try { __host_fail('c') } catch (e) { throw e }") }
+      error.cause.try(&.message).should eq("c")
+    end
+  end
+
+  it "refuses to run once the budget is spent" do
+    with_context(timeout: 50.milliseconds) do |ctx|
+      calls = 0
+      ctx.define_function("__host_slow") do |_args|
+        calls += 1
+        sleep 100.milliseconds
+        nil
+      end
+      expect_raises(Radbas::TSJS::TimeoutError) { ctx.eval("__host_slow(); try { __host_slow() } catch {} 'swallowed'") }
+      calls.should eq(1)
     end
   end
 

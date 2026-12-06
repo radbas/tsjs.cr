@@ -30,51 +30,41 @@ describe Radbas::TSJS::Runtime do
           raise "boom"
         end
       end
-      runtime.busy?.should be_false
       runtime.with_context(&.eval("1")).should eq(1)
     end
   end
 
-  it "rejects re-entry while a context runs" do
+  it "runs nested and concurrent contexts, each with its own engine" do
     with_runtime do |runtime|
-      runtime.with_context do
-        runtime.busy?.should be_true
-        expect_raises(Radbas::TSJS::BusyError, /already running/) do
-          runtime.with_context { }
-        end
+      runtime.with_context do |outer|
+        outer.eval("globalThis.side = 'outer'")
+        runtime.with_context(&.eval("typeof side")).should eq("undefined")
+        outer.eval("side").should eq("outer")
       end
-      runtime.busy?.should be_false
     end
   end
 
   it "rejects a context used after its block" do
     with_runtime do |runtime|
       leaked = runtime.with_context { |ctx| ctx }
-      expect_raises(Radbas::TSJS::BusyError, /freed/) { leaked.eval("1") }
+      expect_raises(Radbas::TSJS::UsageError, /freed/) { leaked.eval("1") }
+      expect_raises(Radbas::TSJS::UsageError, /freed/) { leaked.memory_usage }
     end
   end
 
-  it "can't be closed while running and can't run when closed" do
-    runtime = Radbas::TSJS::Runtime.new
-    runtime.with_context do
-      expect_raises(Radbas::TSJS::BusyError) { runtime.close }
-    end
-    runtime.close
-    runtime.closed?.should be_true
-    runtime.close # idempotent
-    expect_raises(Radbas::TSJS::BusyError, /closed/) { runtime.with_context { } }
-  end
-
-  it "reports memory usage" do
-    with_runtime(memory_limit: 32 * 1024 * 1024) do |runtime|
-      usage = runtime.memory_usage
-      usage.malloc_limit.should eq(32 * 1024 * 1024)
-      usage.malloc_size.should be > 0
+  it "applies its default timeout" do
+    with_runtime(timeout: 30.milliseconds) do |runtime|
+      runtime.timeout.should eq(30.milliseconds)
+      expect_raises(Radbas::TSJS::TimeoutError) { runtime.with_context(&.eval("for (;;) {}")) }
     end
   end
 
   it "validates its limits" do
     expect_raises(ArgumentError) { Radbas::TSJS::Runtime.new(memory_limit: -1) }
-    expect_raises(ArgumentError) { Radbas::TSJS::Runtime.new(stack_size: -1) }
+    expect_raises(ArgumentError) { Radbas::TSJS::Runtime.new(memory_limit: 0) }
+    expect_raises(ArgumentError) { Radbas::TSJS::Runtime.new(stack_size: 0) }
+    expect_raises(ArgumentError) { Radbas::TSJS::Runtime.new(stack_size: 64 * 1024 * 1024) }
+    expect_raises(ArgumentError) { Radbas::TSJS::Runtime.new(timeout: 0.seconds) }
+    expect_raises(ArgumentError) { Radbas::TSJS::Runtime.new.with_context(timeout: -1.seconds) { } }
   end
 end

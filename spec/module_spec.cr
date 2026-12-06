@@ -206,8 +206,27 @@ describe "modules" do
     it "turns a raising resolver into a HostError" do
       with_context do |ctx|
         ctx.module_loader { |_name| raise "store offline" }
-        error = expect_raises(Radbas::TSJS::ScriptError, "HostError: store offline") { ctx.import("a.js") }
+        error = expect_raises(Radbas::TSJS::HostError, "HostError: internal error") { ctx.import("a.js") }
         error.cause.not_nil!.message.should eq("store offline")
+        ctx.module_loader { |_name| raise Radbas::TSJS::HostError.new("store offline") }
+        ctx.eval(%(import("./a.js").catch((e) => e.message))).should eq("store offline")
+      end
+    end
+
+    it "rejects a filename that leaves the root" do
+      with_context do |ctx|
+        serve(ctx, {"y.js" => "export default 1;"})
+        expect_raises(Radbas::TSJS::ModuleNotFoundError, /escapes/) { ctx.eval(%(import "./y.js";), "../x.js", module: true) }
+      end
+    end
+
+    it "rejects TypeScript modules in a runtime without a transform" do
+      with_runtime(transform: nil) do |runtime|
+        runtime.with_context do |ctx|
+          serve(ctx, {"a.ts" => "export default 1;", "b.js" => "export default () => 2;"})
+          expect_raises(Radbas::TSJS::UsageError, /no transform/) { ctx.import("a.ts") }
+          ctx.call(ctx.import("b.js"), "default").should eq(2)
+        end
       end
     end
   end
@@ -286,19 +305,34 @@ describe "await" do
     end
   end
 
-  it "discards jobs a run leaves behind" do
+  it "drops the jobs a run leaves behind" do
     with_runtime do |runtime|
       runtime.with_context(timeout: 20.milliseconds) do |ctx|
         expect_raises(Radbas::TSJS::TimeoutError) { ctx.eval("(async () => { for (;;) await null })()") }
       end
       runtime.with_context do |ctx|
-        ctx.eval("(async () => { for (;;) await null })(); 1").should eq(1)
+        # Every job queues two more: a queue that can't be drained.
+        ctx.eval("function f() { Promise.resolve().then(f); Promise.resolve().then(f) } f(); 1").should eq(1)
       end
-      # Without discarding, the endless jobs of both runs would keep this
-      # await loop busy forever.
-      runtime.with_context do |ctx|
+      # Each run has its own job queue: nothing above runs here.
+      runtime.with_context(timeout: 1.second) do |ctx|
+        ctx.eval("(async () => { await null; return 42 })()").should eq(42)
         expect_raises(Radbas::TSJS::UnsettledPromiseError) { ctx.eval("new Promise(() => {})") }
       end
+    end
+  end
+
+  it "runs no script code after the block, even for a hostile rejection" do
+    with_runtime(timeout: 60.seconds) do |runtime|
+      reported = [] of Radbas::TSJS::Error
+      runtime.on_unhandled_rejection { |error| reported << error }
+      within(5.seconds) do
+        runtime.with_context do |ctx|
+          ctx.eval(%q(Promise.reject(Object.defineProperty(new Error("x"), "name", { get() { for (;;) {} } })); 1))
+        end
+      end
+      reported.size.should eq(1)
+      reported[0].as(Radbas::TSJS::ScriptError).js_message.should eq("x")
     end
   end
 

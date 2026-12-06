@@ -61,4 +61,3 @@ started = Time.instant
 transformer = Radbas::TSJS::Transformer.new
 puts "transformer startup (bundle compile): #{(Time.instant - started).total_milliseconds.round(1)} ms"
 transformer.close
-runtime.close

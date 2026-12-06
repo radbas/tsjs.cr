@@ -33,44 +33,56 @@ Alpine).
 ```crystal
 require "radbas-tsjs"
 
-# Long-lived, one per worker fiber. Not thread-safe, not shareable between fibers.
-runtime = Radbas::TSJS::Runtime.new(memory_limit: 64 * 1024 * 1024, stack_size: 1024 * 1024)
+# Settings only: shareable by any number of fibers and threads.
+runtime = Radbas::TSJS::Runtime.new(memory_limit: 64 * 1024 * 1024, timeout: 5.seconds)
 
-result = runtime.with_context(timeout: 5.seconds) do |ctx|
+token = Radbas::TSJS::CancelToken.new # token.cancel from anywhere stops the run
+
+result = runtime.with_context(cancel: token) do |ctx| # a fresh engine for this run
   ctx.module_loader = ->(name : String) : Radbas::TSJS::Source? {
     store.find(name).try { |s| Radbas::TSJS::Source.new(s.code, :typescript) }
   }
 
-  ctx.define_function("__host_log") do |args| # Array(JSON::Any) -> anything to_json-able
-    logs << args.map(&.to_s).join(" ")
-    nil # undefined
+  ctx.define_function("__host_fetch") do |args| # Array(JSON::Any) -> anything to_json-able
+    http_get(args[0].as_s, timeout: ctx.remaining) # bound host I/O by the run's budget
   end
 
   mod = ctx.import("flows/notify.ts")       # loads, links and evaluates
   ctx.call(mod, "default", [event, config]) # awaits the promise; JSON::Any
-end                                         # context freed here, always
-
-runtime.close
+end                                         # engine freed here, always
 ```
 
 ### Runtime and context
 
-- `Runtime.new(memory_limit:, stack_size:)`: one QuickJS heap. Defaults: 64 MiB
-  and 1 MiB; 0 disables a limit.
-- `runtime.with_context(timeout: nil) { |ctx| … }`: creates a fresh context
-  (global scope and module cache), yields it and frees it, also when the block
-  raises. A context never outlives the block. Returns the block's value.
+- `Runtime.new(memory_limit:, stack_size:, timeout:, transform:)`: settings for
+  runs. Defaults: 64 MiB heap, 1 MiB JS stack (at most 4 MiB), 30 s budget.
+  Every limit must be positive: there is no "unlimited".
+- `runtime.with_context(timeout: runtime.timeout, cancel: nil) { |ctx| … }`
+  creates a fresh engine (heap, global scope, module cache, job queue), yields
+  its context and frees it, also when the block raises. Runs share nothing, so
+  one run can't leave work, memory or state behind for the next. A runtime
+  holds no engine and may run any number of contexts at the same time. Creating
+  an engine costs about as much as a context did (~0.1 ms).
 - `timeout` is the budget for the whole block. It is checked while JavaScript
   runs and while promises are awaited; time spent in host functions counts too,
-  but host functions must bound their own I/O.
-- `runtime.cancel` stops the current run from another fiber or thread
-  (`CancelledError`), e.g. when a job lease is lost.
+  but host functions must bound their own I/O: `ctx.deadline` and
+  `ctx.remaining` tell them how long the run may still take. A host function
+  called after the deadline doesn't run.
+- `cancel:` takes a `Radbas::TSJS::CancelToken`. `token.cancel`, from any fiber
+  or thread, stops the run with `CancelledError` (e.g. when a job lease is
+  lost). A token belongs to the runs it is given to, so it can't stop an
+  unrelated run; one token may serve every step of a workflow.
+  `ctx.cancelled?` lets host functions check it.
 - `runtime.on_unhandled_rejection { |error| … }`: promise rejections that no
   handler caught by the end of a run. They don't fail the run; without a hook
-  they are logged as warnings (`Log` source `radbas.tsjs`).
-- `runtime.memory_usage`, `runtime.gc`, `runtime.close`. Recycle a runtime after
-  N runs or above a memory threshold if you like. A runtime that is never
-  closed leaks its engine memory (a finalizer only warns).
+  they are logged as warnings (`Log` source `radbas.tsjs`). They are reported
+  before `with_context` returns, without running script code (a getter on the
+  error is interrupted). At most 1000 per run are reported; the rest are
+  counted in a warning.
+- `ctx.memory_usage`: statistics of the run's heap.
+- A context belongs to the fiber that runs the block. Using it after the block,
+  or from another fiber, raises `UsageError` (`deadline`, `remaining` and
+  `cancelled?` may be read from any fiber).
 
 ### Running code
 
@@ -89,7 +101,8 @@ rules of `JSON.stringify` apply (functions are dropped, `NaN` becomes `null`).
 A function, symbol, BigInt or cycle as a result raises `ConversionError`.
 
 Promise jobs run only while something is awaited (`eval`, `import`, `call`).
-Jobs still queued when the context ends are discarded and never run.
+Jobs still queued when the context ends are dropped with the engine and never
+run.
 
 ### Modules
 
@@ -113,9 +126,15 @@ Module names are POSIX-style paths below a virtual root. The resolver
   attribute is `with { type: "json" }`. A module's identity includes its
   attributes: importing the same file with and without them yields two
   separate instances.
-- TypeScript modules are stripped with Sucrase; the results of the last
-  256 sources are cached. Modules are cached per context, so a new run always
-  sees changed sources.
+- TypeScript modules are stripped with the runtime's `transform`: by default
+  the Sucrase pool, cached by source (32 MiB of entries, least recently used
+  out first). Waiting for a transformer and the transform itself count against
+  the run's budget. Modules are cached per context, so a new run always sees
+  changed sources.
+- To keep transforms off the run path, transform when a flow is saved
+  (`Radbas::TSJS.check` returns the JavaScript), store the result, serve it as
+  `Source.new(js, :javascript)`, and create the runtime with `transform: nil`,
+  which rejects TypeScript modules with `UsageError`.
 
 ### Host functions
 
@@ -123,13 +142,17 @@ Module names are POSIX-style paths below a virtual root. The resolver
 arrive as `Array(JSON::Any)`; the block's result is converted with `to_json`
 (`nil` is `undefined`, `JSON::Any.new(nil)` is `null`).
 
-- An exception in the block becomes a JavaScript `Error` named `HostError` that
-  scripts can catch. Uncaught, it surfaces as a `ScriptError` whose `cause` is
-  the original exception.
+- Raise `Radbas::TSJS::HostError.new("message")` to fail with a message that
+  scripts see (an `Error` named `HostError`). Any other exception reaches
+  scripts as `HostError: internal error`: its message may hold internal details
+  (hosts, credentials, SQL) and stays on the Crystal side. Uncaught, both
+  surface as a `HostError` (a `ScriptError`) whose `cause` is the original
+  exception.
 - `TimeoutError`, `CancelledError` and `MemoryError` (e.g. from a nested
   `ctx.call`) can't be caught by scripts and are raised again in Crystal.
 - Host functions may call back into the context (`ctx.call`, `ctx.eval`).
-- They may block (HTTP, database): only the calling fiber waits.
+- They may block (HTTP, database): only the calling fiber waits. Bound the
+  wait with `ctx.remaining`.
 
 Only flat global functions are offered. Wrap them in a nicer API with a JS/TS
 prelude module (e.g. `import { http } from "radbas"`).
@@ -164,45 +187,66 @@ importing a type without `type` fails when the module is linked (a
 `tsconfig.json` to see these errors while writing. JSX and CommonJS aren't
 supported.
 
-Transforms run in their own QuickJS runtime, apart from user limits. A pool
-guarded by a channel serves `Radbas::TSJS.transform`/`check`; its size is
-`Radbas::TSJS.transformer_pool_size` (default 1, set before the first transform). Each
-transformer compiles the bundle once (about 25 ms).
+Transforms run in their own QuickJS engines, apart from user limits. A pool
+serves `Radbas::TSJS.transform`/`check`: `Radbas::TSJS.transformer_pool_size`
+transformers (default: CPU count, 1 to 4), created on demand, each compiling
+the bundle once (about 25 ms). A transformer that fails (out of memory, timed
+out) is dropped and its slot refilled on next use. Set the size before the
+first transform; changing it later raises `UsageError`.
+
+- `Radbas::TSJS.transform_timeout` (default 10 s) limits one transform;
+  `deadline:` limits waiting for a transformer and the transform. Both raise
+  `TimeoutError`.
+- `Radbas::TSJS.max_source_size` (default 2 MiB) rejects larger sources with
+  `SourceTooLargeError`.
 
 ### Errors
 
 Every public method raises a subclass of `Radbas::TSJS::Error`:
 
-| Error                         | When |
-| ----------------------------- | ---- |
+| Error                                 | When |
+| ------------------------------------- | ---- |
 | `Radbas::TSJS::SyntaxError`           | transform or compile failed; `#filename`, `#line`, `#column` (1-based) |
 | `Radbas::TSJS::ScriptError`           | an uncaught JS exception; `#name`, `#js_message`, `#stack` |
-| `Radbas::TSJS::TimeoutError`          | the time budget was exceeded |
-| `Radbas::TSJS::CancelledError`        | `Runtime#cancel` stopped the run |
-| `Radbas::TSJS::MemoryError`           | the memory limit was hit (scripts can't catch it) |
-| `Radbas::TSJS::StackOverflowError`    | the stack limit was hit (scripts can catch it as a `RangeError`) |
+| `Radbas::TSJS::HostError`             | a `ScriptError`: a host function failed; `#cause` is the exception |
+| `Radbas::TSJS::StackOverflowError`    | a `ScriptError`: the stack limit was hit (scripts can catch it as a `RangeError`, and fake it) |
+| `Radbas::TSJS::TimeoutError`          | the time budget was exceeded, or a transform took too long |
+| `Radbas::TSJS::CancelledError`        | the run's `CancelToken` was cancelled |
+| `Radbas::TSJS::MemoryError`           | the memory limit was hit (scripts can't catch or fake it) |
 | `Radbas::TSJS::UnsettledPromiseError` | a promise stays pending and no jobs are left |
 | `Radbas::TSJS::ModuleNotFoundError`   | the resolver returned `nil`, or the specifier isn't allowed; `#specifier` |
 | `Radbas::TSJS::ConversionError`       | a value isn't JSON-representable |
-| `Radbas::TSJS::BusyError`             | the runtime is already running a context, or is closed |
+| `Radbas::TSJS::SourceTooLargeError`   | a TypeScript source exceeds `max_source_size` |
+| `Radbas::TSJS::UsageError`            | a context used outside its block or from another fiber; a TypeScript module without a transform; a setting changed too late |
 
 Once a run timed out or was cancelled, every further call in that block raises
-the same error.
+the same error. Errors whose class tells what the script did (`ScriptError`
+and its subclasses) are the script's fault; `TimeoutError`, `CancelledError`
+and `MemoryError` come from limits.
 
 ### Threads and fibers
 
-A runtime must only be used by one fiber at a time; a second `with_context`
-raises `BusyError`. Run scripts in a single-threaded execution context
-(`Fiber::ExecutionContext::Concurrent` or `Isolated`) with one runtime per
-worker fiber.
+A runtime may be shared by any number of fibers and threads; each
+`with_context` has its own engine. A context is bound to the fiber that runs
+its block.
 
 In a parallel execution context, a fiber may resume on another thread after a
-blocking host call. QuickJS-ng's core appears to keep no thread-local state
-(that lives in `quickjs-libc`, which isn't linked), and the specs run that
-setup, but it isn't guaranteed: prefer the single-threaded one.
+blocking host call, and its engine with it. QuickJS-ng's core appears to keep
+no thread-local state (that lives in `quickjs-libc`, which isn't linked), and
+the specs run that setup, but it isn't guaranteed: prefer a single-threaded
+execution context (`Fiber::ExecutionContext::Concurrent` or `Isolated`) per
+group of workers.
 
-Crystal fiber stacks are 8 MiB; the default 1 MiB JS stack leaves room for the
-Crystal frames of host functions that run on top of the engine's frames.
+Crystal fiber stacks are 8 MiB. The JS stack lives on the fiber's stack, with
+Crystal frames of host functions and a nested transform on top; hence the 4 MiB
+cap on `stack_size`.
+
+### Running untrusted code
+
+The engine runs in your process. Limits, the module rules and the JSON
+boundary keep scripts from reaching the host, but a bug in the engine itself
+would affect the whole process. For code from many tenants, run workers in
+separate processes that a supervisor restarts.
 
 ### Context intrinsics
 

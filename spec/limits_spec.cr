@@ -34,6 +34,14 @@ describe "limits" do
     end
   end
 
+  it "tells host code the deadline and the time left" do
+    with_context(timeout: 2.seconds) do |ctx|
+      ctx.deadline.should be_close(Time.instant + 2.seconds, 500.milliseconds)
+      ctx.remaining.should be_close(2.seconds, 500.milliseconds)
+      ctx.cancelled?.should be_false
+    end
+  end
+
   it "stops an allocation loop with MemoryError" do
     with_context(memory_limit: 8 * 1024 * 1024) do |ctx|
       expect_raises(Radbas::TSJS::MemoryError) do
@@ -51,18 +59,33 @@ describe "limits" do
     end
   end
 
-  it "recovers after MemoryError" do
+  it "doesn't let a script fake a MemoryError" do
+    with_context do |ctx|
+      error = expect_raises(Radbas::TSJS::ScriptError) do
+        ctx.eval(%q(throw Object.assign(new Error(), {name: "InternalError", message: "out of memory"})))
+      end
+      error.name.should eq("InternalError")
+    end
+  end
+
+  it "starts every run with an empty heap" do
     with_runtime(memory_limit: 8 * 1024 * 1024) do |runtime|
       runtime.with_context do |ctx|
         expect_raises(Radbas::TSJS::MemoryError) { ctx.eval("const a = []; for (let i = 0; ; i++) a.push('x'.repeat(100000) + i)") }
       end
-      runtime.with_context(&.eval("[1, 2, 3].length")).should eq(3)
+      runtime.with_context do |ctx|
+        ctx.eval("[1, 2, 3].length").should eq(3)
+        ctx.memory_usage.malloc_size.should be < 2 * 1024 * 1024
+        ctx.memory_usage.malloc_limit.should eq(8 * 1024 * 1024)
+      end
     end
   end
 
-  it "stops infinite recursion with StackOverflowError" do
+  it "stops infinite recursion with StackOverflowError, a ScriptError" do
     with_context do |ctx|
-      expect_raises(Radbas::TSJS::StackOverflowError) { ctx.eval("function f() { return f() + 1 }\nf()") }
+      error = expect_raises(Radbas::TSJS::StackOverflowError) { ctx.eval("function f() { return f() + 1 }\nf()") }
+      error.should be_a(Radbas::TSJS::ScriptError)
+      error.name.should eq("RangeError")
     end
   end
 
@@ -79,28 +102,40 @@ describe "limits" do
     end
   end
 
-  it "cancels a run from another thread" do
-    with_runtime do |runtime|
+  describe "cancellation" do
+    it "cancels a run from another thread" do
+      token = Radbas::TSJS::CancelToken.new
       # Busy JavaScript never yields, so the canceller needs its own thread
       # (like a lease watchdog in another execution context would).
       canceller = Fiber::ExecutionContext::Isolated.new("canceller") do
-        until runtime.busy?
-          sleep 1.millisecond
-        end
-        sleep 30.milliseconds
-        runtime.cancel
+        sleep 50.milliseconds
+        token.cancel
       end
-      runtime.with_context do |ctx|
+      with_context(cancel: token) do |ctx|
         expect_raises(Radbas::TSJS::CancelledError) { ctx.eval("for (;;) {}") }
+        ctx.cancelled?.should be_true
       end
       canceller.wait
     end
-  end
 
-  it "ignores a cancel outside a run" do
-    with_runtime do |runtime|
-      runtime.cancel
-      runtime.with_context(&.eval("1")).should eq(1)
+    it "fails a run whose token is already cancelled" do
+      token = Radbas::TSJS::CancelToken.new
+      token.cancel
+      with_context(cancel: token) do |ctx|
+        expect_raises(Radbas::TSJS::CancelledError) { ctx.eval("1") }
+      end
+    end
+
+    it "only cancels the runs given the token" do
+      with_runtime do |runtime|
+        token = Radbas::TSJS::CancelToken.new
+        runtime.with_context(cancel: token) do |ctx|
+          token.cancel
+          expect_raises(Radbas::TSJS::CancelledError) { ctx.eval("1") }
+        end
+        runtime.with_context(&.eval("1")).should eq(1)
+        runtime.with_context(cancel: Radbas::TSJS::CancelToken.new, &.eval("2")).should eq(2)
+      end
     end
   end
 end

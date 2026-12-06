@@ -365,3 +365,57 @@ describe "libtsjs test_runtime.c" do
     end
   end
 end
+
+describe "transformer pool" do
+  it "keeps serving after transformers fail, also to fibers already waiting" do
+    big = "let a: number = 1;\n" * 80_000
+    context = Fiber::ExecutionContext::Parallel.new("tsjs-pool", maximum: 4)
+    results = Channel(String).new(48)
+    48.times do |i|
+      context.spawn do
+        if i.even?
+          # Too little time: the transformer is interrupted and dropped.
+          Radbas::TSJS.transform(big, "big#{i}.ts", deadline: Time.instant + 1.millisecond)
+          results.send("unexpected")
+        else
+          results.send(Radbas::TSJS.transform("const v: number = #{i};", "t#{i}.ts"))
+        end
+      rescue Radbas::TSJS::TimeoutError
+        results.send("timeout")
+      end
+    end
+    got = within(60.seconds) { Array.new(48) { results.receive } }
+    got.count("timeout").should eq(24)
+    got.reject("timeout").sort!.should eq((0...48).select(&.odd?).map { |i| "const v = #{i};" }.sort!)
+  end
+
+  it "fails at the deadline" do
+    expect_raises(Radbas::TSJS::TimeoutError) { Radbas::TSJS.transform("const x = 1;", deadline: Time.instant - 1.second) }
+    Radbas::TSJS.transform("const x: number = 1;", deadline: Time.instant + 10.seconds).should eq("const x = 1;")
+  end
+
+  it "rejects sources above max_source_size" do
+    source = "/" * (Radbas::TSJS.max_source_size + 1)
+    expect_raises(Radbas::TSJS::SourceTooLargeError, /big\.ts/) { Radbas::TSJS.transform(source, "big.ts") }
+    expect_raises(Radbas::TSJS::SourceTooLargeError) { Radbas::TSJS.transform_cached(source, "big.ts") }
+  end
+
+  it "can't be resized once in use" do
+    Radbas::TSJS.transform("const x = 1;")
+    expect_raises(Radbas::TSJS::UsageError) { Radbas::TSJS.transformer_pool_size = 2 }
+    expect_raises(ArgumentError) { Radbas::TSJS.transformer_pool_size = 0 }
+  end
+
+  it "caps the cache by bytes, evicting the least recently used" do
+    cache = Radbas::TSJS::TransformCache.new(100)
+    cache.fetch("a" * 20) { "A" * 20 }
+    cache.fetch("b" * 20) { "B" * 20 }
+    cache.fetch("a" * 20) { "unused" } # a is now the most recently used
+    cache.fetch("c" * 20) { "C" * 20 } # evicts b
+    cache.size.should eq(2)
+    cache.bytes.should eq(80)
+    cache.fetch("b" * 20) { "again" }.should eq("again")
+    cache.fetch("x" * 60) { "X" * 60 }.should eq("X" * 60) # too big to cache
+    cache.bytes.should be <= 100
+  end
+end
