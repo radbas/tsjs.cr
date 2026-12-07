@@ -13,3 +13,6 @@ Lint/NotNil:
 Lint/SpecFilename:
   Excluded:
     - spec/leak/*.cr
+
+Layout/LineLength:
+  Enabled: true
