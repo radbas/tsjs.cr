@@ -78,8 +78,15 @@ describe "Radbas::TSJS.transform" do
 
     it "supports type-only imports and exports" do
       with_context do |ctx|
+        main = <<-TS
+          import type { Value } from "./types.ts";
+          import { type Other, real } from "./types.ts";
+          export type { Value };
+          const v: Value = real;
+          export default (): Other => v;
+          TS
         serve(ctx, {
-          "main.ts"  => %(import type { Value } from "./types.ts";\nimport { type Other, real } from "./types.ts";\nexport type { Value };\nconst v: Value = real;\nexport default (): Other => v;),
+          "main.ts"  => main,
           "types.ts" => %(export type Value = number;\nexport type Other = Value;\nexport const real = 7;),
         })
         ctx.call(ctx.import("main.ts"), "default").should eq(7)
@@ -96,7 +103,9 @@ describe "Radbas::TSJS.transform" do
       end
       error.line.should eq(2)
       error.column.should eq(8)
-      expect_raises(Radbas::TSJS::SyntaxError, /enums aren't erasable/) { Radbas::TSJS.transform("const enum Flag { A = 1 }", "const_enum.ts") }
+      expect_raises(Radbas::TSJS::SyntaxError, /enums aren't erasable/) do
+        Radbas::TSJS.transform("const enum Flag { A = 1 }", "const_enum.ts")
+      end
     end
 
     it "rejects parameter properties" do
@@ -105,12 +114,18 @@ describe "Radbas::TSJS.transform" do
       end
       error.line.should eq(2)
       error.column.should eq(15)
-      expect_raises(Radbas::TSJS::SyntaxError, /parameter properties/) { Radbas::TSJS.transform("class Q extends P { constructor(override y = 1) { super() } }", "o.ts") }
+      expect_raises(Radbas::TSJS::SyntaxError, /parameter properties/) do
+        Radbas::TSJS.transform("class Q extends P { constructor(override y = 1) { super() } }", "o.ts")
+      end
     end
 
     it "allows modifiers outside parameter properties" do
       run_ts(<<-TS).should eq(3)
-        class P { private readonly x: number; constructor(y: { readonly v: number }, readonly_: number) { this.x = 1 + y.v + readonly_; } get value() { return this.x } }
+        class P {
+          private readonly x: number;
+          constructor(y: { readonly v: number }, readonly_: number) { this.x = 1 + y.v + readonly_; }
+          get value() { return this.x }
+        }
         const o = { constructor(readonly: number) { return readonly } };
         new P({ v: 1 }, o.constructor(1)).value;
         TS
@@ -149,8 +164,14 @@ describe "Radbas::TSJS.transform" do
   describe "imports" do
     it "keeps imports that aren't marked type, even unused" do
       with_context do |ctx|
+        main = <<-TS
+          import "./side.ts";
+          import unused from "./value.ts";
+          import { type T } from "./types.ts";
+          export default (): number => globalThis.__loaded;
+          TS
         serve(ctx, {
-          "main.ts"  => %(import "./side.ts";\nimport unused from "./value.ts";\nimport { type T } from "./types.ts";\nexport default (): number => globalThis.__loaded;),
+          "main.ts"  => main,
           "side.ts"  => "globalThis.__loaded = (globalThis.__loaded ?? 0) + 1;",
           "value.ts" => "globalThis.__loaded = (globalThis.__loaded ?? 0) + 10;\nexport default 1;",
           "types.ts" => "globalThis.__loaded = (globalThis.__loaded ?? 0) + 100;\nexport type T = number;",
@@ -208,7 +229,10 @@ describe "Radbas::TSJS.transform" do
 
   it "is reentrant from a user script's module loader" do
     with_context do |ctx|
-      serve(ctx, {"a.ts" => %(import b from "./b.ts"; export default (): number => b + 1;), "b.ts" => "const b: number = 41; export default b;"})
+      serve(ctx, {
+        "a.ts" => %(import b from "./b.ts"; export default (): number => b + 1;),
+        "b.ts" => "const b: number = 41; export default b;",
+      })
       ctx.call(ctx.import("a.ts"), "default").should eq(42)
     end
   end

@@ -21,7 +21,9 @@ end
 runtime = Radbas::TSJS::Runtime.new
 Radbas::TSJS.transform("warm: number", "w.ts")
 
-puts "QuickJS-ng #{Radbas::TSJS.quickjs_version}, Sucrase #{Radbas::TSJS::Transformer::SUCRASE_VERSION}, event JSON #{EVENT.to_json.bytesize} bytes"
+puts "QuickJS-ng #{Radbas::TSJS.quickjs_version}, " \
+     "Sucrase #{Radbas::TSJS::Transformer::SUCRASE_VERSION}, " \
+     "event JSON #{EVENT.to_json.bytesize} bytes"
 puts
 
 Benchmark.ips do |x|

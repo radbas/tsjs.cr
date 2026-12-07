@@ -142,7 +142,8 @@ module Radbas::TSJS
         return name
       end
       if ModulePath.relative?(specifier) && File.extname(name).empty?
-        raise ModuleNotFoundError.new(specifier, "module not found: #{specifier} (relative specifiers need the file extension, e.g. #{specifier}.ts)")
+        hint = "relative specifiers need the file extension, e.g. #{specifier}.ts"
+        raise ModuleNotFoundError.new(specifier, "module not found: #{specifier} (#{hint})")
       end
       raise ModuleNotFoundError.new(specifier)
     end
@@ -208,7 +209,12 @@ end
 
 # Module loader (`JSModuleLoaderFunc2`). Returns the compiled module, or NULL
 # with a pending exception.
-fun __tsjs_module_load(ctx : Radbas::TSJS::LibQuickJS::JSContext, name : LibC::Char*, opaque : Void*, attributes : Radbas::TSJS::LibQuickJS::JSValue) : Radbas::TSJS::LibQuickJS::JSModuleDef
+fun __tsjs_module_load(
+  ctx : Radbas::TSJS::LibQuickJS::JSContext,
+  name : LibC::Char*,
+  opaque : Void*,
+  attributes : Radbas::TSJS::LibQuickJS::JSValue,
+) : Radbas::TSJS::LibQuickJS::JSModuleDef
   begin
     Box(Radbas::TSJS::Context).unbox(opaque).load_module(String.new(name), attributes)
   rescue
@@ -217,7 +223,11 @@ fun __tsjs_module_load(ctx : Radbas::TSJS::LibQuickJS::JSContext, name : LibC::C
 end
 
 # Import attribute check (`JSModuleCheckSupportedImportAttributes`).
-fun __tsjs_module_check_attributes(ctx : Radbas::TSJS::LibQuickJS::JSContext, opaque : Void*, attributes : Radbas::TSJS::LibQuickJS::JSValue) : LibC::Int
+fun __tsjs_module_check_attributes(
+  ctx : Radbas::TSJS::LibQuickJS::JSContext,
+  opaque : Void*,
+  attributes : Radbas::TSJS::LibQuickJS::JSValue,
+) : LibC::Int
   begin
     Box(Radbas::TSJS::Context).unbox(opaque).check_import_attributes(attributes)
   rescue

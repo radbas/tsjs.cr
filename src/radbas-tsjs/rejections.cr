@@ -67,7 +67,13 @@ module Radbas::TSJS
 end
 
 # Host promise rejection tracker (`JSHostPromiseRejectionTracker`).
-fun __tsjs_rejection_tracker(ctx : Radbas::TSJS::LibQuickJS::JSContext, promise : Radbas::TSJS::LibQuickJS::JSValue, reason : Radbas::TSJS::LibQuickJS::JSValue, is_handled : Bool, opaque : Void*) : Nil
+fun __tsjs_rejection_tracker(
+  ctx : Radbas::TSJS::LibQuickJS::JSContext,
+  promise : Radbas::TSJS::LibQuickJS::JSValue,
+  reason : Radbas::TSJS::LibQuickJS::JSValue,
+  is_handled : Bool,
+  opaque : Void*,
+) : Nil
   begin
     Box(Radbas::TSJS::Context).unbox(opaque).rejections.track(promise, reason, is_handled)
   rescue

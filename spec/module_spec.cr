@@ -44,7 +44,8 @@ describe "modules" do
       }
       ctx.call(ctx.import("main.js"), "default").should eq(JSON.parse(%(["mjs", "b"])))
       asked.should eq(["main.js", "a.mjs", "b"])
-      error = expect_raises(Radbas::TSJS::ModuleNotFoundError, "module not found: ./util (relative specifiers need the file extension, e.g. ./util.ts)") do
+      message = "module not found: ./util (relative specifiers need the file extension, e.g. ./util.ts)"
+      error = expect_raises(Radbas::TSJS::ModuleNotFoundError, message) do
         ctx.import("other.js")
       end
       error.specifier.should eq("./util")
@@ -65,8 +66,14 @@ describe "modules" do
 
   it "imports JSON with and without attributes, as separate module instances" do
     with_context do |ctx|
+      main = <<-JS
+        import a from "./config.json";
+        import b from "./config.json" with { type: "json" };
+        import c from "./config.json";
+        export default () => [a === b, a === c, a.bonus, b.bonus];
+        JS
       serve(ctx, {
-        "main.js"     => %(import a from "./config.json"; import b from "./config.json" with { type: "json" }; import c from "./config.json"; export default () => [a === b, a === c, a.bonus, b.bonus];),
+        "main.js"     => main,
         "config.json" => %({ "bonus": 1, "__proto__": { "own": true } }),
       })
       mod = ctx.import("main.js")
