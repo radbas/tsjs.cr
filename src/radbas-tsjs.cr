@@ -1,3 +1,16 @@
+# Runs TypeScript in Crystal.
+#
+# Erasable TypeScript is stripped to JavaScript with Sucrase and run in an
+# embedded QuickJS-ng engine, sandboxed and with limits. See README.md.
+module Radbas::TSJS
+  VERSION = "0.2.0"
+
+  # Version of the linked QuickJS-ng engine, e.g. `"0.18.0"`.
+  def self.quickjs_version : String
+    String.new(LibQuickJS.JS_GetVersion)
+  end
+end
+
 require "./radbas-tsjs/lib_quickjs"
 require "./radbas-tsjs/lib_quickjs/value"
 require "./radbas-tsjs/errors"
@@ -12,16 +25,3 @@ require "./radbas-tsjs/rejections"
 require "./radbas-tsjs/runtime"
 require "./radbas-tsjs/context"
 require "./radbas-tsjs/transformer"
-
-# Runs TypeScript in Crystal.
-#
-# Erasable TypeScript is stripped to JavaScript with Sucrase and run in an
-# embedded QuickJS-ng engine, sandboxed and with limits. See README.md.
-module Radbas::TSJS
-  VERSION = {{ `shards version #{__DIR__}`.chomp.stringify }}
-
-  # Version of the linked QuickJS-ng engine, e.g. `"0.18.0"`.
-  def self.quickjs_version : String
-    String.new(LibQuickJS.JS_GetVersion)
-  end
-end
