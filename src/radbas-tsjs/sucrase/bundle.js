@@ -16248,6 +16248,7 @@ function parseParenAndDistinguishExpression(canBeArrow) {
   }
   expect(TokenType.parenR);
   if (canBeArrow && shouldParseArrow()) {
+    const tsjsParamsEnd = state.start;
     const wasArrow = parseArrow();
     if (wasArrow) {
       state.restoreFromSnapshot(snapshot);
@@ -16256,6 +16257,7 @@ function parseParenAndDistinguishExpression(canBeArrow) {
       parseArrow();
       parseArrowExpression(startTokenIndex);
       if (state.error) {
+        (state.tsjsArrowErrors ||= /* @__PURE__ */ new Map()).set(tsjsParamsEnd, state.error);
         state.restoreFromSnapshot(snapshot);
         parseParenAndDistinguishExpression(false);
         return false;
@@ -18346,6 +18348,12 @@ function parse(input2, isJSXEnabled2, isTypeScriptEnabled2, isFlowEnabled2) {
   initParser(input2, isJSXEnabled2, isTypeScriptEnabled2, isFlowEnabled2);
   const result = parseFile();
   if (state.error) {
+    const tsjsArrowErrors = state.tsjsArrowErrors;
+    while (tsjsArrowErrors && tsjsArrowErrors.has(state.error.pos)) {
+      const arrowError = tsjsArrowErrors.get(state.error.pos);
+      tsjsArrowErrors.delete(state.error.pos);
+      state.error = arrowError;
+    }
     throw augmentError(state.error);
   }
   return result;

@@ -200,6 +200,31 @@ describe "Radbas::TSJS.transform" do
     error.message.should eq("parse.ts:2:14: Unexpected token")
   end
 
+  # Sucrase parses `(...)` again as an expression when an arrow fails, which
+  # failed at the `=>`; tools/sucrase patches it to keep the arrow's error.
+  it "locates syntax errors inside arrow functions" do
+    {
+      "export default (x: number) => {\n  let = ;\n};\n"                 => {2, 7},
+      "const f = () => {\n  let = ;\n};\n"                               => {2, 7},
+      "const f = (x: number): number => {\n  let = ;\n};\n"              => {2, 7},
+      "const f = () => {\n  const h = (y) => {\n    let = ;\n  };\n};\n" => {3, 9},
+      "const f = (x) => x +* 1;\n"                                       => {1, 21},
+    }.each do |source, (line, column)|
+      {false, true}.each do |check|
+        error = expect_raises(Radbas::TSJS::SyntaxError) do
+          check ? Radbas::TSJS.check(source, "arrow.ts") : Radbas::TSJS.transform(source, "arrow.ts")
+        end
+        {error.line, error.column}.should eq({line, column})
+        error.js_message.should eq("Unexpected token")
+      end
+    end
+  end
+
+  it "still parses parentheses before an arrow as an expression where needed" do
+    Radbas::TSJS.transform("const r = a ? (b) : (c) => d;").should eq("const r = a ? (b) : (c) => d;")
+    Radbas::TSJS.transform("const r = a ? (b): string => b : c;").should eq("const r = a ? (b) => b : c;")
+  end
+
   it "uses the filename only to name the source in errors" do
     Radbas::TSJS.transform("const x: number = 1;", "a.tsx").should eq("const x = 1;")
     expect_raises(Radbas::TSJS::SyntaxError, "a.tsx:1:22: Unexpected token, expected \">\"") do
