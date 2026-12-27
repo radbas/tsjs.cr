@@ -3,7 +3,7 @@
 # Erasable TypeScript is stripped to JavaScript with Sucrase and run in an
 # embedded QuickJS-ng engine, sandboxed and with limits. See README.md.
 module Radbas::TSJS
-  VERSION = "0.2.0"
+  VERSION = "0.2.1"
 
   # Version of the linked QuickJS-ng engine, e.g. `"0.18.0"`.
   def self.quickjs_version : String
